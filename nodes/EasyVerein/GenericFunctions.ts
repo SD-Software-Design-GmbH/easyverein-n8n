@@ -27,6 +27,21 @@ export function filtersToQuery(filters: FilterCollection): IDataObject {
 	return Object.fromEntries((filters.filter ?? []).map(({ name, value }) => [name, value]));
 }
 
+/** The API base URL; HTTPS only, so the bearer token never travels in cleartext. */
+export function apiBaseUrl(host: unknown): string {
+	const base = String(host).trim().replace(/\/+$/, '');
+	if (!base.startsWith('https://')) {
+		throw new Error(`The easyVerein host must start with https:// (got '${base}')`);
+	}
+	return `${base}/api/v3.0`;
+}
+
+/** The custom call path below /api/v3.0/, or undefined when it tries to leave it with '..'. */
+export function safeApiPath(path: string): string | undefined {
+	const cleaned = path.trim().replace(/^\/+/, '');
+	return cleaned.split(/[/?#]/).includes('..') ? undefined : cleaned;
+}
+
 export function pickFields(item: IDataObject, fields: string[]): IDataObject {
 	return Object.fromEntries(
 		fields.filter((field) => field in item).map((field) => [field, item[field]]),
@@ -58,7 +73,7 @@ export async function apiRequest(
 	try {
 		return await this.helpers.httpRequestWithAuthentication.call(this, 'easyVereinApi', {
 			method,
-			url: `${String(host).replace(/\/+$/, '')}/api/v3.0/${path}`,
+			url: `${apiBaseUrl(host)}/${path}`,
 			qs,
 			body,
 			json: true,

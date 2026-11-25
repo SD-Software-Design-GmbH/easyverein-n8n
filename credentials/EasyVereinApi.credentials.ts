@@ -7,6 +7,8 @@ import type {
 	INodeProperties,
 } from 'n8n-workflow';
 
+import { apiBaseUrl } from '../nodes/EasyVerein/GenericFunctions';
+
 export class EasyVereinApi implements ICredentialType {
 	name = 'easyVereinApi';
 
@@ -55,12 +57,28 @@ export class EasyVereinApi implements ICredentialType {
 
 	// n8n calls this when the token is empty or a request failed with 401, then stores the result.
 	async preAuthentication(this: IHttpRequestHelper, credentials: ICredentialDataDecryptedObject) {
-		const response = (await this.helpers.httpRequest({
-			method: 'POST',
-			url: `${String(credentials.host).replace(/\/+$/, '')}/api/v3.0/get-token/`,
-			body: { username: credentials.username, password: credentials.password },
-			json: true,
-		})) as { token?: string };
+		let response: { token?: string };
+		try {
+			response = (await this.helpers.httpRequest({
+				method: 'POST',
+				url: `${apiBaseUrl(credentials.host)}/get-token/`,
+				body: { username: credentials.username, password: credentials.password },
+				json: true,
+			})) as { token?: string };
+		} catch (error) {
+			const { response: errorResponse, httpCode } = error as {
+				response?: { status?: number };
+				httpCode?: string;
+			};
+			const status = errorResponse?.status ?? Number(httpCode);
+			if (status === 403 || status === 429) {
+				// easyVerein bans the IP from logging in for 30 minutes after 5 logins within 10 seconds.
+				throw new Error(
+					'easyVerein paused logins from this IP address for up to 30 minutes after too many logins in a short time. Wait, then run the workflow again.',
+				);
+			}
+			throw error;
+		}
 
 		if (!response.token) {
 			throw new Error(

@@ -66,7 +66,7 @@ export async function fetchSince(
 	const fetched = await apiRequestAllItems.call(this, path, {
 		...qs,
 		[`${field}__gte`]: new Date(Date.parse(cursor) - OVERLAP_MS).toISOString(),
-		ordering: field,
+		ordering: `${field},id`,
 	});
 	if (fetched.some((item) => typeof item[field] !== 'string')) {
 		throw new NodeOperationError(
@@ -83,7 +83,12 @@ export async function fetchSince(
 /** State on activation: everything that exists now counts as already reported. */
 export async function initialPollState(this: IPollFunctions, event: string): Promise<PollState> {
 	const { path, field, qs } = EVENTS[event];
-	const [latest] = await apiRequestAllItems.call(this, path, { ...qs, ordering: `-${field}` }, 1);
+	const [latest] = await apiRequestAllItems.call(
+		this,
+		path,
+		{ ...qs, ordering: `-${field},-id` },
+		1,
+	);
 	const start =
 		typeof latest?.[field] === 'string' ? (latest[field] as string) : new Date(0).toISOString();
 	const { cursor, seen } = await fetchSince.call(this, event, start);

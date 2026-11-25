@@ -1,6 +1,7 @@
 import {
 	NodeApiError,
 	NodeConnectionTypes,
+	NodeOperationError,
 	type IDataObject,
 	type IExecuteFunctions,
 	type IHttpRequestMethods,
@@ -16,6 +17,7 @@ import {
 	apiRequestAllItems,
 	filtersToQuery,
 	pickFields,
+	safeApiPath,
 	type FilterCollection,
 } from './GenericFunctions';
 
@@ -80,7 +82,7 @@ const RESOURCES: Record<
 		name: 'Member Group Assignment',
 		plural: 'member group assignments',
 		endpoint: 'member-group-assignment',
-		operations: ['create', 'delete'],
+		operations: ['getAll', 'create', 'delete'],
 		simpleFields: [],
 	},
 	event: {
@@ -160,7 +162,11 @@ const RESOURCES: Record<
 const CREATE_FIELDS: Record<string, Record<string, string>> = {
 	member: { contactDetailId: 'contact_details', emailOrUserName: 'email_or_user_name' },
 	contactDetails: { firstName: 'first_name', familyName: 'family_name' },
+	memberGroupAssignment: { memberId: 'user_object', memberGroupId: 'member_group' },
 };
+
+// References the API expects as numeric IDs.
+const ID_FIELDS = new Set(['contact_details', 'user_object', 'member_group']);
 
 const OPERATION_DESCRIPTIONS: Record<Operation, (name: string, plural: string) => string> = {
 	getAll: (_name, plural) => `Retrieve a list of ${plural}`,
@@ -280,6 +286,22 @@ const PROPERTIES: INodeProperties[] = [
 		displayOptions: { show: { resource: ['member'], operation: ['create'] } },
 	},
 	{
+		displayName: 'Member ID',
+		name: 'memberId',
+		type: 'string',
+		required: true,
+		default: '',
+		displayOptions: { show: { resource: ['memberGroupAssignment'], operation: ['create'] } },
+	},
+	{
+		displayName: 'Member Group ID',
+		name: 'memberGroupId',
+		type: 'string',
+		required: true,
+		default: '',
+		displayOptions: { show: { resource: ['memberGroupAssignment'], operation: ['create'] } },
+	},
+	{
 		displayName: 'First Name',
 		name: 'firstName',
 		type: 'string',
@@ -337,7 +359,7 @@ const PROPERTIES: INodeProperties[] = [
 		displayName: 'Method',
 		name: 'customMethod',
 		type: 'options',
-		options: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'].map((value) => ({ name: value, value })),
+		options: ['GET', 'POST', 'PATCH', 'DELETE'].map((value) => ({ name: value, value })),
 		default: 'GET',
 		displayOptions: { show: { resource: ['custom'] } },
 	},
@@ -352,7 +374,7 @@ const PROPERTIES: INodeProperties[] = [
 	},
 	filtersProperty('customQuery', { show: { resource: ['custom'] } }),
 	jsonProperty('Body (JSON)', 'customBody', {
-		show: { resource: ['custom'], customMethod: ['POST', 'PATCH', 'PUT'] },
+		show: { resource: ['custom'], customMethod: ['POST', 'PATCH'] },
 	}),
 ];
 
@@ -390,6 +412,13 @@ export class EasyVerein implements INodeType {
 					returnData.push({ json: { error: error.message }, pairedItem: { item: i } });
 					continue;
 				}
+				// Re-wrapping an n8n error returns the original without the options, so set the index on it.
+				if (error instanceof NodeApiError || error instanceof NodeOperationError) {
+					error.context.itemIndex = i;
+				}
+				if (error instanceof NodeOperationError) {
+					throw new NodeOperationError(this.getNode(), error, { itemIndex: i });
+				}
 				throw new NodeApiError(this.getNode(), error as JsonObject, { itemIndex: i });
 			}
 		}
@@ -398,14 +427,13 @@ export class EasyVerein implements INodeType {
 }
 
 /** The create body: the JSON fields plus the dedicated required-field parameters that are filled. */
-function createBody(this: IExecuteFunctions, resource: string, i: number): IDataObject {
+export function createBody(this: IExecuteFunctions, resource: string, i: number): IDataObject {
 	const body = {
 		...(this.getNodeParameter('additionalFields', i, {}, { ensureType: 'json' }) as IDataObject),
 	};
 	for (const [parameter, field] of Object.entries(CREATE_FIELDS[resource] ?? {})) {
 		const value = (this.getNodeParameter(parameter, i) as string).trim();
-		if (value)
-			body[field] = /^\d+$/.test(value) && field === 'contact_details' ? Number(value) : value;
+		if (value) body[field] = ID_FIELDS.has(field) && /^\d+$/.test(value) ? Number(value) : value;
 	}
 	return body;
 }
@@ -415,13 +443,20 @@ async function run(this: IExecuteFunctions, i: number): Promise<IDataObject | ID
 
 	if (resource === 'custom') {
 		const method = this.getNodeParameter('customMethod', i) as IHttpRequestMethods;
-		const path = (this.getNodeParameter('customPath', i) as string).replace(/^\/+/, '');
+		const path = safeApiPath(this.getNodeParameter('customPath', i) as string);
+		if (path === undefined) {
+			throw new NodeOperationError(this.getNode(), "The 'Path' leaves /api/v3.0/", {
+				itemIndex: i,
+				description: "Remove '..' from the 'Path' parameter",
+			});
+		}
 		const qs = filtersToQuery(this.getNodeParameter('customQuery', i) as FilterCollection);
 		const body =
 			method === 'GET' || method === 'DELETE'
 				? undefined
 				: (this.getNodeParameter('customBody', i, {}, { ensureType: 'json' }) as IDataObject);
-		return (await apiRequest.call(this, method, path, qs, body)) as IDataObject;
+		// An empty answer (e.g. 204 on DELETE) becomes an empty item.
+		return ((await apiRequest.call(this, method, path, qs, body)) as IDataObject) || {};
 	}
 
 	const { endpoint, simpleFields } = RESOURCES[resource];

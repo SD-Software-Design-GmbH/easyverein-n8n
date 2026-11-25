@@ -40,7 +40,12 @@ export class EasyVereinTrigger implements INodeType {
 
 		if (this.getMode() === 'manual') {
 			const { path, field, qs } = EVENTS[event];
-			const latest = await apiRequestAllItems.call(this, path, { ...qs, ordering: `-${field}` }, 1);
+			const latest = await apiRequestAllItems.call(
+				this,
+				path,
+				{ ...qs, ordering: `-${field},-id` },
+				1,
+			);
 			return latest.length ? [this.helpers.returnJsonArray(latest)] : null;
 		}
 

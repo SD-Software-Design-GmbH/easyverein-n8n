@@ -4,8 +4,18 @@ import test from 'node:test';
 import generic from '../dist/nodes/EasyVerein/GenericFunctions.js';
 import pollEvents from '../dist/nodes/EasyVereinTrigger/pollEvents.js';
 import credentials from '../dist/credentials/EasyVereinApi.credentials.js';
+import actionNode from '../dist/nodes/EasyVerein/EasyVerein.node.js';
 
-const { apiRequest, apiRequestAllItems, filtersToQuery, pickFields, rateLimitWaitMs } = generic;
+const {
+	apiBaseUrl,
+	apiRequest,
+	apiRequestAllItems,
+	filtersToQuery,
+	pickFields,
+	rateLimitWaitMs,
+	safeApiPath,
+} = generic;
+const { EasyVerein, createBody } = actionNode;
 const { fetchSince, initialPollState, nextPollState } = pollEvents;
 
 const T0 = '2026-11-25T10:00:00.000000+01:00';
@@ -142,7 +152,7 @@ test('fetchSince re-reads a 10 minute window before the cursor', async () => {
 	const result = await fetchSince.call(context, 'newMember', T1, [`2@${T1}`]);
 
 	assert.equal(context.requests[0].qs.created_at__gte, '2026-11-25T08:55:00.000Z');
-	assert.equal(context.requests[0].qs.ordering, 'created_at');
+	assert.equal(context.requests[0].qs.ordering, 'created_at,id');
 	assert.equal(context.requests[0].qs.is_application, false);
 	assert.deepEqual(result.items, []);
 });
@@ -159,7 +169,7 @@ test('initialPollState marks everything that exists as reported', async () => {
 	const state = await initialPollState.call(context, 'memberUpdated');
 
 	assert.deepEqual(state, { event: 'memberUpdated', cursor: T2, seen: [`3@${T2}`] });
-	assert.equal(context.requests[0].qs.ordering, '-updated_at');
+	assert.equal(context.requests[0].qs.ordering, '-updated_at,-id');
 });
 
 test('preAuthentication logs in and strips the trailing slash of the host', async () => {
@@ -191,5 +201,60 @@ test('preAuthentication rejects users that need two-factor authentication', asyn
 		() =>
 			new credentials.EasyVereinApi().preAuthentication.call(helper, { host: 'https://h.test' }),
 		/two-factor/,
+	);
+});
+
+test('every operation dropdown defaults to an operation the resource offers', () => {
+	const operationProperties = new EasyVerein().description.properties.filter(
+		(property) => property.name === 'operation',
+	);
+
+	assert.ok(operationProperties.length > 0);
+	for (const property of operationProperties) {
+		const values = property.options.map((option) => option.value);
+		assert.ok(values.includes(property.default), `${property.displayOptions.show.resource}`);
+	}
+});
+
+test('apiBaseUrl only accepts https hosts', () => {
+	assert.equal(apiBaseUrl('https://example.test/ '), 'https://example.test/api/v3.0');
+	assert.throws(() => apiBaseUrl('http://example.test'), /https/);
+});
+
+test('safeApiPath keeps custom calls below /api/v3.0/', () => {
+	assert.equal(safeApiPath('/member/12'), 'member/12');
+	assert.equal(safeApiPath('../../admin'), undefined);
+	assert.equal(safeApiPath('member/../../x'), undefined);
+});
+
+test('createBody merges JSON fields and sends reference IDs as numbers', () => {
+	const parameters = {
+		additionalFields: { join_date: '2026-01-01' },
+		memberId: ' 12 ',
+		memberGroupId: '7',
+	};
+	const context = { getNodeParameter: (name) => parameters[name] };
+
+	assert.deepEqual(createBody.call(context, 'memberGroupAssignment', 0), {
+		join_date: '2026-01-01',
+		user_object: 12,
+		member_group: 7,
+	});
+	assert.deepEqual(parameters.additionalFields, { join_date: '2026-01-01' });
+});
+
+test('preAuthentication explains a blocked login instead of failing silently', async () => {
+	const helper = {
+		helpers: {
+			httpRequest: async () => {
+				throw { response: { status: 403 } };
+			},
+		},
+	};
+
+	await assert.rejects(
+		() =>
+			new credentials.EasyVereinApi().preAuthentication.call(helper, { host: 'https://h.test' }),
+		/paused logins/,
 	);
 });
