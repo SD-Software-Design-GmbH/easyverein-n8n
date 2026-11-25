@@ -1,0 +1,47 @@
+{
+	"name": "n8n-nodes-easyverein",
+	"version": "0.1.0",
+	"description": "n8n community node for easyVerein, the club and association management software.",
+	"license": "MIT",
+	"keywords": [
+		"n8n-community-node-package",
+		"easyverein"
+	],
+	"homepage": "https://github.com/SD-Software-Design-GmbH/n8n-nodes-easyverein#readme",
+	"author": {
+		"name": "SD Software Design GmbH",
+		"email": "replace-me@example.com"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/SD-Software-Design-GmbH/n8n-nodes-easyverein.git"
+	},
+	"scripts": {
+		"build": "n8n-node build",
+		"dev": "n8n-node dev",
+		"lint": "n8n-node lint",
+		"lint:fix": "n8n-node lint --fix",
+		"test": "npm run build && node --test test/*.test.mjs"
+	},
+	"files": [
+		"dist"
+	],
+	"n8n": {
+		"n8nNodesApiVersion": 1,
+		"strict": true,
+		"credentials": [
+			"dist/credentials/EasyVereinApi.credentials.js"
+		],
+		"nodes": [
+			"dist/nodes/EasyVerein/EasyVerein.node.js",
+			"dist/nodes/EasyVereinTrigger/EasyVereinTrigger.node.js"
+		]
+	},
+	"devDependencies": {
+		"@n8n/node-cli": "*",
+		"typescript": "5.9.2"
+	},
+	"peerDependencies": {
+		"n8n-workflow": "*"
+	}
+}

@@ -1,0 +1,61 @@
+# n8n-nodes-easyverein
+
+[n8n](https://n8n.io) community node for [easyVerein](https://easyverein.com), the club and association management software. It uses the easyVerein REST API **v3.0**.
+
+## Installation
+
+Follow the [n8n community nodes installation guide](https://docs.n8n.io/integrations/community-nodes/installation/) and install `n8n-nodes-easyverein`.
+
+## Credentials
+
+The node logs in with a username and password and keeps the session token itself. n8n requests a new token automatically when the old one expires (easyVerein tokens last 30 days).
+
+1. In easyVerein, create a **dedicated API user** for n8n.
+2. Give it a permission group with only the modules your workflows need.
+3. **Do not enable two-factor authentication** for this user. The login cannot be completed automatically with it, and the credential test fails with a clear message.
+4. In n8n, create an *easyVerein API* credential:
+   - **Host**: `https://easyverein.com` (change it only if your organization uses another host)
+   - **Username**: `ORGANIZATIONSHORT_username`
+   - **Password**: the password of the API user
+
+Note: easyVerein limits repeated failed logins, so enter the password correctly the first time.
+
+## Operations
+
+| Resource | Operations |
+|---|---|
+| Member | Get Many, Get, Create, Update |
+| Contact Detail | Get Many, Get, Create, Update |
+| Member Group Assignment | Create, Delete |
+| Event | Get Many, Get |
+| Participation | Get Many |
+| Invoice | Get Many, Get, Create |
+| Booking | Get Many, Create |
+| Custom API Call | any request below `/api/v3.0/` |
+
+*Create* and *Update* take the request body as JSON with the field names from the easyVerein API documentation. *Get Many* accepts filters as name/value pairs, for example `search`, `updated_at__gt` or `ordering`.
+
+## Trigger
+
+The *easyVerein Trigger* polls the API. It only reports events that happen after the workflow was activated.
+
+- New Member
+- Member Updated
+- New Membership Application
+- New Event Registration
+
+Limits: polling is not instant, and deletions are not reported. A member whose application is accepted later triggers *Member Updated*, not *New Member*.
+
+## Development
+
+```bash
+npm install
+npm run lint
+npm test
+```
+
+Releases are published from GitHub Actions with npm provenance (`.github/workflows/publish.yml`): push a version tag after setting up npm trusted publishing for this repository.
+
+## License
+
+[MIT](LICENSE)
