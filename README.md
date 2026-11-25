@@ -18,7 +18,7 @@ The node logs in with a username and password and keeps the session token itself
    - **Username**: `ORGANIZATIONSHORT_username`
    - **Password**: the password of the API user
 
-Note: easyVerein counts every login, successful or not. After 5 logins of the same user from the same IP address within 10 seconds it pauses logins from that IP for 30 minutes. The node logs in only when the token is missing or expired (about once every 30 days), but many executions hitting an expired token at the same moment can trigger this pause. The node then reports it with a clear message. The host must use `https://`.
+Note: five failed logins of the same user from the same IP address within 10 seconds pause logins from that IP for 30 minutes, so enter the password correctly. Successful logins do not count. If logins are paused, the node says so; wait and run the workflow again. The host must use `https://`.
 
 ## Operations
 
