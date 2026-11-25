@@ -7,7 +7,7 @@ import {
 } from 'n8n-workflow';
 
 import { apiRequestAllItems } from '../EasyVerein/GenericFunctions';
-import { EVENTS, fetchSince } from './pollEvents';
+import { EVENTS, fetchSince, initialPollState, type PollState } from './pollEvents';
 
 export class EasyVereinTrigger implements INodeType {
 	description: INodeTypeDescription = {
@@ -36,7 +36,7 @@ export class EasyVereinTrigger implements INodeType {
 
 	async poll(this: IPollFunctions): Promise<INodeExecutionData[][] | null> {
 		const event = this.getNodeParameter('event') as string;
-		const state = this.getWorkflowStaticData('node') as { cursor?: string };
+		const state = this.getWorkflowStaticData('node') as PollState;
 
 		if (this.getMode() === 'manual') {
 			const { path, field, qs } = EVENTS[event];
@@ -44,14 +44,14 @@ export class EasyVereinTrigger implements INodeType {
 			return latest.length ? [this.helpers.returnJsonArray(latest)] : null;
 		}
 
-		if (!state.cursor) {
+		if (!state.cursor || state.event !== event) {
 			// Only report events from now on, never the existing history.
-			state.cursor = new Date().toISOString();
+			Object.assign(state, await initialPollState.call(this, event));
 			return null;
 		}
 
-		const result = await fetchSince.call(this, event, state.cursor);
-		state.cursor = result.cursor;
+		const result = await fetchSince.call(this, event, state.cursor, state.seen);
+		Object.assign(state, { cursor: result.cursor, seen: result.seen });
 		return result.items.length ? [this.helpers.returnJsonArray(result.items)] : null;
 	}
 }

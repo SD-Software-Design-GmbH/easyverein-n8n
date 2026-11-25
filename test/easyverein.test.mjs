@@ -5,11 +5,15 @@ import generic from '../dist/nodes/EasyVerein/GenericFunctions.js';
 import pollEvents from '../dist/nodes/EasyVereinTrigger/pollEvents.js';
 import credentials from '../dist/credentials/EasyVereinApi.credentials.js';
 
-const { apiRequestAllItems, filtersToQuery } = generic;
-const { fetchSince } = pollEvents;
+const { apiRequest, apiRequestAllItems, filtersToQuery, pickFields, rateLimitWaitMs } = generic;
+const { fetchSince, initialPollState, nextPollState } = pollEvents;
 
-/** Fake n8n context that serves the given pages and records every request. */
-function fakeContext(pages) {
+const T0 = '2026-11-25T10:00:00.000000+01:00';
+const T1 = '2026-11-25T10:05:00.000000+01:00';
+const T2 = '2026-11-25T10:20:00.000000+01:00';
+
+/** Fake n8n context; `respond(options)` returns the response or throws for each request. */
+function fakeContext(respond) {
 	const requests = [];
 	return {
 		requests,
@@ -18,29 +22,43 @@ function fakeContext(pages) {
 		helpers: {
 			httpRequestWithAuthentication: async (_name, options) => {
 				requests.push(options);
-				return pages[options.qs.page - 1];
+				return respond(options, requests.length);
 			},
 		},
 	};
 }
 
+const paged = (pages) => (options) => pages[options.qs.page - 1];
+
 const pages = [
-	{ results: [{ id: 1, created_at: 'a' }, { id: 2, created_at: 'b' }], next: 'x' },
-	{ results: [{ id: 3, created_at: 'c' }], next: null },
+	{
+		results: [
+			{ id: 1, created_at: T0 },
+			{ id: 2, created_at: T1 },
+		],
+		next: 'x',
+	},
+	{ results: [{ id: 3, created_at: T2 }], next: null },
 ];
 
 test('apiRequestAllItems follows pages on the configured host', async () => {
-	const context = fakeContext(pages);
+	const context = fakeContext(paged(pages));
 
 	const items = await apiRequestAllItems.call(context, 'member', { search: 'a' });
 
-	assert.deepEqual(items.map((item) => item.id), [1, 2, 3]);
+	assert.deepEqual(
+		items.map((item) => item.id),
+		[1, 2, 3],
+	);
 	assert.equal(context.requests[0].url, 'https://example.test/api/v3.0/member');
-	assert.deepEqual(context.requests.map((request) => request.qs.page), [1, 2]);
+	assert.deepEqual(
+		context.requests.map((request) => request.qs.page),
+		[1, 2],
+	);
 });
 
 test('apiRequestAllItems stops at the limit', async () => {
-	const context = fakeContext(pages);
+	const context = fakeContext(paged(pages));
 
 	const items = await apiRequestAllItems.call(context, 'member', {}, 2);
 
@@ -53,29 +71,95 @@ test('filtersToQuery maps name/value pairs', () => {
 	assert.deepEqual(filtersToQuery({}), {});
 });
 
-test('fetchSince returns the newest timestamp as the new cursor', async () => {
-	const context = fakeContext(pages);
-
-	const result = await fetchSince.call(context, 'newMember', '2026-01-01T00:00:00+01:00');
-
-	assert.equal(result.cursor, 'c');
-	assert.equal(context.requests[0].qs.created_at__gt, '2026-01-01T00:00:00+01:00');
-	assert.equal(context.requests[0].qs.ordering, 'created_at');
-	assert.equal(context.requests[0].qs.is_application, false);
+test('pickFields keeps only the listed fields that exist', () => {
+	assert.deepEqual(pickFields({ id: 1, name: 'a', secret: 'b' }, ['id', 'name', 'missing']), {
+		id: 1,
+		name: 'a',
+	});
 });
 
-test('fetchSince keeps the cursor when nothing is new', async () => {
-	const context = fakeContext([{ results: [], next: null }]);
+test('rateLimitWaitMs reads Retry-After from n8n errors and plain responses', () => {
+	const nodeApiError = {
+		httpCode: '429',
+		cause: { response: { headers: { 'retry-after': '3' } } },
+	};
 
-	const result = await fetchSince.call(context, 'memberUpdated', 'old');
+	assert.equal(rateLimitWaitMs(nodeApiError), 3000);
+	assert.equal(
+		rateLimitWaitMs({ response: { status: 429, headers: { 'retry-after': '999' } } }),
+		60000,
+	);
+	assert.equal(rateLimitWaitMs({ httpCode: '429' }), 10000);
+	assert.equal(rateLimitWaitMs({ httpCode: '500' }), undefined);
+});
 
-	assert.deepEqual(result, { items: [], cursor: 'old' });
+test('apiRequest retries after a 429 and gives up after three retries', async () => {
+	const tooManyRequests = {
+		httpCode: '429',
+		cause: { response: { headers: { 'retry-after': '0' } } },
+	};
+	const flaky = fakeContext((_options, count) => {
+		if (count === 1) throw tooManyRequests;
+		return { ok: true };
+	});
+	const throttled = fakeContext(() => {
+		throw tooManyRequests;
+	});
+
+	assert.deepEqual(await apiRequest.call(flaky, 'GET', 'member'), { ok: true });
+	await assert.rejects(() => apiRequest.call(throttled, 'GET', 'member'));
+	assert.equal(throttled.requests.length, 4);
+});
+
+test('nextPollState reports unseen items and remembers the overlap window', () => {
+	const fetched = [
+		{ id: 1, created_at: T0 },
+		{ id: 2, created_at: T1 },
+		{ id: 3, created_at: T2 },
+	];
+
+	const state = nextPollState(fetched, 'created_at', T0, [`1@${T0}`]);
+
+	assert.deepEqual(
+		state.items.map((item) => item.id),
+		[2, 3],
+	);
+	assert.equal(state.cursor, T2);
+	// T0 and T1 are more than 10 minutes older than T2, so only id 3 must be remembered.
+	assert.deepEqual(state.seen, [`3@${T2}`]);
+});
+
+test('nextPollState keeps the cursor when only older items come back', () => {
+	const state = nextPollState([{ id: 1, created_at: T0 }], 'created_at', T1, [`1@${T0}`]);
+
+	assert.deepEqual(state.items, []);
+	assert.equal(state.cursor, T1);
+});
+
+test('fetchSince re-reads a 10 minute window before the cursor', async () => {
+	const context = fakeContext(() => ({ results: [{ id: 2, created_at: T1 }], next: null }));
+
+	const result = await fetchSince.call(context, 'newMember', T1, [`2@${T1}`]);
+
+	assert.equal(context.requests[0].qs.created_at__gte, '2026-11-25T08:55:00.000Z');
+	assert.equal(context.requests[0].qs.ordering, 'created_at');
+	assert.equal(context.requests[0].qs.is_application, false);
+	assert.deepEqual(result.items, []);
 });
 
 test('fetchSince fails loudly when the timestamp field is missing', async () => {
-	const context = fakeContext([{ results: [{ id: 1 }], next: null }]);
+	const context = fakeContext(() => ({ results: [{ id: 1 }], next: null }));
 
-	await assert.rejects(() => fetchSince.call(context, 'newMember', 'old'), /created_at/);
+	await assert.rejects(() => fetchSince.call(context, 'newMember', T0), /created_at/);
+});
+
+test('initialPollState marks everything that exists as reported', async () => {
+	const context = fakeContext(() => ({ results: [{ id: 3, updated_at: T2 }], next: null }));
+
+	const state = await initialPollState.call(context, 'memberUpdated');
+
+	assert.deepEqual(state, { event: 'memberUpdated', cursor: T2, seen: [`3@${T2}`] });
+	assert.equal(context.requests[0].qs.ordering, '-updated_at');
 });
 
 test('preAuthentication logs in and strips the trailing slash of the host', async () => {

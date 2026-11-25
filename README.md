@@ -33,7 +33,11 @@ Note: easyVerein limits repeated failed logins, so enter the password correctly 
 | Booking | Get Many, Create |
 | Custom API Call | any request below `/api/v3.0/` |
 
-*Create* and *Update* take the request body as JSON with the field names from the easyVerein API documentation. *Get Many* accepts filters as name/value pairs, for example `search`, `updated_at__gt` or `ordering`.
+- *Create* asks for the required fields directly (member: contact detail ID and email or username; contact detail: first and family name). Any other field goes into *Additional Fields (JSON)*, *Update* takes *Update Fields (JSON)*. Field names are the ones from the easyVerein API documentation.
+- *Get* and *Get Many* return at most 10 of the most useful fields while *Simplify* is on (default). Turn it off for the full record.
+- *Get Many* accepts filters as name/value pairs, for example `search`, `updated_at__gt` or `ordering`.
+- *Delete* returns `{"deleted": true}`.
+- When easyVerein answers *429 Too Many Requests* (100 requests per minute), the node waits as told by `Retry-After` and tries again, up to three times.
 
 ## Trigger
 
@@ -43,6 +47,8 @@ The *easyVerein Trigger* polls the API. It only reports events that happen after
 - Member Updated
 - New Membership Application
 - New Event Registration
+
+Each poll re-reads the last 10 minutes and skips what it already reported, so records saved by long-running imports are not lost and nothing is reported twice.
 
 Limits: polling is not instant, and deletions are not reported. A member whose application is accepted later triggers *Member Updated*, not *New Member*.
 
