@@ -7,14 +7,14 @@
 		"n8n-community-node-package",
 		"easyverein"
 	],
-	"homepage": "https://github.com/SD-Software-Design-GmbH/n8n-nodes-easyverein#readme",
+	"homepage": "https://github.com/SD-Software-Design-GmbH/easyverein-n8n#readme",
 	"author": {
 		"name": "SD Software Design GmbH",
 		"email": "support@easyverein.com"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/SD-Software-Design-GmbH/n8n-nodes-easyverein.git"
+		"url": "git+https://github.com/SD-Software-Design-GmbH/easyverein-n8n.git"
 	},
 	"scripts": {
 		"build": "n8n-node build",

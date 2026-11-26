@@ -16,7 +16,7 @@ export class EasyVereinApi implements ICredentialType {
 
 	icon = { light: 'file:easyverein.svg', dark: 'file:easyverein.dark.svg' } as const;
 
-	documentationUrl = 'https://github.com/SD-Software-Design-GmbH/n8n-nodes-easyverein#credentials';
+	documentationUrl = 'https://github.com/SD-Software-Design-GmbH/easyverein-n8n#credentials';
 
 	properties: INodeProperties[] = [
 		{
