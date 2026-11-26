@@ -58,7 +58,7 @@ npm run lint
 npm test
 ```
 
-Releases are published from GitHub Actions with npm provenance (`.github/workflows/publish.yml`): push a version tag after setting up npm trusted publishing for this repository.
+Releases: run `npm run release` locally. It lints, builds, asks for the new version, updates `CHANGELOG.md`, commits, tags and pushes; the tag starts `.github/workflows/publish.yml`, which publishes to npm with provenance (set up npm trusted publishing for this repository first, or an `NPM_TOKEN` secret).
 
 ## License
 
