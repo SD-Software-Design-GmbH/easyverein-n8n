@@ -1,25 +1,22 @@
 # n8n-nodes-easyverein
 
-[n8n](https://n8n.io) community node for [easyVerein](https://easyverein.com), the club and association management software. It uses the easyVerein REST API **v3.0**.
+n8n community node for [easyVerein](https://easyverein.com), the club management software. Uses the easyVerein REST API v3.0.
 
 ## Installation
 
-On a self-hosted n8n instance, an owner or admin installs the node under **Settings → Community Nodes → Install** with the package name `n8n-nodes-easyverein` (see the [n8n installation guide](https://docs.n8n.io/integrations/community-nodes/installation-and-management/gui-installation)). Community nodes must be enabled on the instance, which is the default.
+Self-hosted n8n: go to Settings > Community Nodes > Install and enter `n8n-nodes-easyverein` (owner or admin only, see the [n8n docs](https://docs.n8n.io/integrations/community-nodes/installation-and-management/gui-installation)).
 
-On n8n Cloud, the node is available once n8n has verified it.
+n8n Cloud: available once n8n has verified the node.
 
-Developed and tested with n8n 2.x.
+We develop and test against n8n 2.x.
 
 ## Credentials
 
-The node uses an easyVerein API key and renews it by itself.
+You need an easyVerein API key. Create it in easyVerein under Settings > API for an admin group. The key gets the permissions of that group, so pick one that only has access to what your workflows need. Then create an "easyVerein API" credential in n8n and paste the key.
 
-1. In easyVerein, go to **Settings → API**, pick the admin group (Administratorgruppe) the key belongs to and generate a key. The key has exactly the permissions of that group, so use one with only the modules your workflows need.
-2. In n8n, create an *easyVerein API* credential and paste the key.
+API keys are valid for 30 days. From day 15 on, easyVerein offers to renew them and the node does that on its own, n8n saves the new key in the credential. So as long as a workflow using the credential runs at least once in that window (an active trigger always does), you don't have to do anything. If nothing ran for 30 days the key is gone and you need a new one.
 
-easyVerein API keys are valid for 30 days and can be renewed from day 15 on. easyVerein announces this in its responses; the node then renews the key and n8n stores the new one in the credential. This needs at least one execution with this credential between day 15 and day 30, which any regularly running workflow or active trigger provides. If no workflow ran for 30 days, the key has expired: create a new one and enter it in the credential. If two executions happen to renew the key at the same moment, one of them may fail once; the next one works again.
-
-Deleting the key in easyVerein ends the connection immediately. If easyVerein rejects the key, the node says so and explains how to create a new one.
+In rare cases two executions try to renew at the same time and one of them fails. The next run works again.
 
 ## Operations
 
@@ -32,39 +29,39 @@ Deleting the key in easyVerein ends the connection immediately. If easyVerein re
 | Participation | Get Many |
 | Invoice | Get Many, Get, Create |
 | Booking | Get Many, Create |
-| Custom API Call | GET, POST, PATCH or DELETE below `/api/v3.0/` |
+| Custom API Call | GET, POST, PATCH, DELETE on any path below `/api/v3.0/` |
 
-- *Create* asks for the required fields directly (member: contact detail ID and email or username; contact detail: first and family name; member group assignment: member ID and member group ID). Any other field goes into *Additional Fields (JSON)*, *Update* takes *Update Fields (JSON)*. Field names are the ones from the easyVerein API documentation.
-- *Get* and *Get Many* return at most 10 of the most useful fields while *Simplify* is on (default). Turn it off for the full record.
-- *Get Many* accepts filters as name/value pairs, for example `search`, `updated_at__gt` or `ordering`.
-- *Delete* returns `{"deleted": true}`.
-- When easyVerein answers *429 Too Many Requests* (100 requests per minute), the node waits as told by `Retry-After` and tries again, up to three times.
+Required fields on create have their own inputs (member: contact detail ID and email/username, contact detail: first and family name, group assignment: member and group ID). Everything else goes into the JSON field, using the field names from the API docs.
+
+Get and Get Many return a reduced set of fields by default. Switch off "Simplify" to get everything.
+
+Filters for Get Many are passed through to the API, e.g. `search`, `updated_at__gt` or `ordering`.
+
+easyVerein allows 100 requests per minute. If you hit the limit the node waits and retries (up to three times).
 
 ## Trigger
 
-The *easyVerein Trigger* polls the API. It only reports events that happen after the workflow was activated.
+The easyVerein Trigger polls for:
 
-- New Member
-- Member Updated
-- New Membership Application
-- New Event Registration
+- new members
+- updated members
+- new membership applications
+- new event registrations
 
-Each poll re-reads the last 10 minutes and skips what it already reported, so records that are saved up to 10 minutes late (e.g. by imports) are still reported, and nothing is reported twice.
+It starts reporting after the workflow is activated, the first poll only sets the starting point. Records that show up a few minutes late (imports for example) are still picked up, duplicates are filtered out.
 
-After activation, the first polling interval only records the starting point; events from that interval are not reported.
-
-Limits: polling is not instant, and deletions are not reported. A bulk change of thousands of records makes the next poll long, because it reads all of them. A member whose application is accepted later triggers *Member Updated*, not *New Member*.
+Deleted records are not reported. When an application gets accepted you get "Member Updated", not "New Member". Bulk changes to thousands of members make the next poll slow.
 
 ## Examples
 
-- **Welcome new members:** *easyVerein Trigger* (New Member) → *Send Email* or *Slack* with the member's name and email.
-- **Form to membership:** a *Form Trigger* or *Webhook* → *easyVerein* Contact Detail → Create (first and family name, email in *Additional Fields*) → *easyVerein* Member → Create with the new contact detail's ID → *easyVerein* Member Group Assignment → Create.
-- **Event registrations in a spreadsheet:** *easyVerein Trigger* (New Event Registration) → *Google Sheets* Append Row.
-- **Weekly report:** *Schedule Trigger* → *easyVerein* Member → Get Many with the filter `join_date__gte` → *Send Email*.
+- New member in easyVerein, send a welcome email
+- Website form creates a contact detail, then the member, then adds them to a group
+- Every event registration as a new row in Google Sheets
+- Weekly email with all members who joined since last week (Get Many with `join_date__gte`)
 
 ## Support
 
-Questions about the node or the easyVerein API: [support@easyverein.com](mailto:support@easyverein.com). The API documentation is at [easyverein.com/api/documentation](https://easyverein.com/api/documentation/).
+support@easyverein.com. API docs: https://easyverein.com/api/documentation/
 
 ## Development
 
@@ -72,12 +69,10 @@ Questions about the node or the easyVerein API: [support@easyverein.com](mailto:
 npm install
 npm run lint
 npm test
-npm run dev
+npm run dev   # local n8n on http://localhost:5678 with the node loaded
 ```
 
-`npm run dev` starts a local n8n at http://localhost:5678 with this node loaded.
-
-Releases: run `npm run release` locally. It lints, builds, asks for the new version, updates `CHANGELOG.md`, commits, tags and pushes; the tag starts `.github/workflows/publish.yml`, which publishes to npm with provenance. The first release needs an npm access token in the repository secret `NPM_TOKEN`; afterwards, set up npm trusted publishing for this repository in the package settings on npmjs.com and delete the secret.
+To release, run `npm run release`. It bumps the version, updates the changelog, tags and pushes, and the GitHub workflow publishes to npm. For the very first release the workflow needs an npm token in the `NPM_TOKEN` secret. After that, switch to trusted publishing in the package settings on npmjs.com and remove the secret.
 
 ## License
 
