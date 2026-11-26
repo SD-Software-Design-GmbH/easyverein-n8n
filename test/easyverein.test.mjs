@@ -3,11 +3,10 @@ import test from 'node:test';
 
 import generic from '../dist/nodes/EasyVerein/GenericFunctions.js';
 import pollEvents from '../dist/nodes/EasyVereinTrigger/pollEvents.js';
-import credentials from '../dist/credentials/EasyVereinApi.credentials.js';
 import actionNode from '../dist/nodes/EasyVerein/EasyVerein.node.js';
 
 const {
-	apiBaseUrl,
+	explainRejectedKey,
 	apiRequest,
 	apiRequestAllItems,
 	filtersToQuery,
@@ -27,7 +26,6 @@ function fakeContext(respond) {
 	const requests = [];
 	return {
 		requests,
-		getCredentials: async () => ({ host: 'https://example.test/' }),
 		getNode: () => ({ name: 'easyVerein' }),
 		helpers: {
 			httpRequestWithAuthentication: async (_name, options) => {
@@ -51,7 +49,7 @@ const pages = [
 	{ results: [{ id: 3, created_at: T2 }], next: null },
 ];
 
-test('apiRequestAllItems follows pages on the configured host', async () => {
+test('apiRequestAllItems follows pages on easyverein.com', async () => {
 	const context = fakeContext(paged(pages));
 
 	const items = await apiRequestAllItems.call(context, 'member', { search: 'a' });
@@ -60,7 +58,7 @@ test('apiRequestAllItems follows pages on the configured host', async () => {
 		items.map((item) => item.id),
 		[1, 2, 3],
 	);
-	assert.equal(context.requests[0].url, 'https://example.test/api/v3.0/member');
+	assert.equal(context.requests[0].url, 'https://easyverein.com/api/v3.0/member');
 	assert.deepEqual(
 		context.requests.map((request) => request.qs.page),
 		[1, 2],
@@ -172,38 +170,6 @@ test('initialPollState marks everything that exists as reported', async () => {
 	assert.equal(context.requests[0].qs.ordering, '-updated_at,-id');
 });
 
-test('preAuthentication logs in and strips the trailing slash of the host', async () => {
-	const requests = [];
-	const helper = {
-		helpers: {
-			httpRequest: async (options) => {
-				requests.push(options);
-				return { token: 'abc' };
-			},
-		},
-	};
-
-	const result = await new credentials.EasyVereinApi().preAuthentication.call(helper, {
-		host: 'https://example.test/',
-		username: 'ORG_user',
-		password: 'secret',
-	});
-
-	assert.deepEqual(result, { token: 'abc' });
-	assert.equal(requests[0].url, 'https://example.test/api/v3.0/get-token/');
-	assert.deepEqual(requests[0].body, { username: 'ORG_user', password: 'secret' });
-});
-
-test('preAuthentication rejects users that need two-factor authentication', async () => {
-	const helper = { helpers: { httpRequest: async () => ({ needs_two_fa: true }) } };
-
-	await assert.rejects(
-		() =>
-			new credentials.EasyVereinApi().preAuthentication.call(helper, { host: 'https://h.test' }),
-		/two-factor/,
-	);
-});
-
 test('every operation dropdown defaults to an operation the resource offers', () => {
 	const operationProperties = new EasyVerein().description.properties.filter(
 		(property) => property.name === 'operation',
@@ -214,11 +180,6 @@ test('every operation dropdown defaults to an operation the resource offers', ()
 		const values = property.options.map((option) => option.value);
 		assert.ok(values.includes(property.default), `${property.displayOptions.show.resource}`);
 	}
-});
-
-test('apiBaseUrl only accepts https hosts', () => {
-	assert.equal(apiBaseUrl('https://example.test/ '), 'https://example.test/api/v3.0');
-	assert.throws(() => apiBaseUrl('http://example.test'), /https/);
 });
 
 test('safeApiPath keeps custom calls below /api/v3.0/', () => {
@@ -243,18 +204,13 @@ test('createBody merges JSON fields and sends reference IDs as numbers', () => {
 	assert.deepEqual(parameters.additionalFields, { join_date: '2026-01-01' });
 });
 
-test('preAuthentication explains a blocked login instead of failing silently', async () => {
-	const helper = {
-		helpers: {
-			httpRequest: async () => {
-				throw { response: { status: 403 } };
-			},
-		},
-	};
+test('explainRejectedKey tells how to replace a rejected API key', () => {
+	const rejected = explainRejectedKey({ httpCode: '401', message: 'Authorization failed' });
 
-	await assert.rejects(
-		() =>
-			new credentials.EasyVereinApi().preAuthentication.call(helper, { host: 'https://h.test' }),
-		/paused logins/,
-	);
+	assert.equal(rejected.message, 'easyVerein rejected the API key');
+	assert.match(rejected.description, /Settings → API/);
+	assert.deepEqual(explainRejectedKey({ httpCode: '500', message: 'x' }), {
+		httpCode: '500',
+		message: 'x',
+	});
 });

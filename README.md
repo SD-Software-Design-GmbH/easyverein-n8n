@@ -8,17 +8,13 @@ Follow the [n8n community nodes installation guide](https://docs.n8n.io/integrat
 
 ## Credentials
 
-The node logs in with a username and password and keeps the session token itself. n8n requests a new token automatically when the old one expires (easyVerein tokens last 30 days).
+The node uses an easyVerein API key.
 
-1. In easyVerein, create a **dedicated API user** for n8n.
-2. Give it a permission group with only the modules your workflows need.
-3. **Do not enable two-factor authentication** for this user. The login cannot be completed automatically with it, and the credential test fails with a clear message.
-4. In n8n, create an *easyVerein API* credential:
-   - **Host**: `https://easyverein.com` (change it only if your organization uses another host)
-   - **Username**: `ORGANIZATIONSHORT_username`
-   - **Password**: the password of the API user
+1. In easyVerein, go to **Settings → API** and pick the admin group (Administratorgruppe) the key belongs to. The key has exactly the permissions of that group, so use one with only the modules your workflows need.
+2. Tick **"Schlüssel läuft nicht ab"** (the key never expires) and generate the key. Keys without this option expire after 30 days.
+3. In n8n, create an *easyVerein API* credential and paste the key.
 
-Note: five failed logins of the same user from the same IP address within 10 seconds pause logins from that IP for 30 minutes, so enter the password correctly. Successful logins do not count. If logins are paused, the node says so; wait and run the workflow again. The host must use `https://`.
+Deleting the key in easyVerein ends the connection immediately. If easyVerein rejects the key, the node says so and explains how to create a new one.
 
 ## Operations
 

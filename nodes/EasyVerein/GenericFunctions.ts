@@ -16,6 +16,7 @@ type HttpError = {
 	cause?: { response?: { headers?: IDataObject } };
 };
 
+export const API_BASE_URL = 'https://easyverein.com/api/v3.0';
 const MAX_PAGE_SIZE = 100;
 const MAX_RATE_LIMIT_RETRIES = 3;
 const MAX_RETRY_AFTER_SECONDS = 60;
@@ -27,13 +28,15 @@ export function filtersToQuery(filters: FilterCollection): IDataObject {
 	return Object.fromEntries((filters.filter ?? []).map(({ name, value }) => [name, value]));
 }
 
-/** The API base URL; HTTPS only, so the bearer token never travels in cleartext. */
-export function apiBaseUrl(host: unknown): string {
-	const base = String(host).trim().replace(/\/+$/, '');
-	if (!base.startsWith('https://')) {
-		throw new Error(`The easyVerein host must start with https:// (got '${base}')`);
-	}
-	return `${base}/api/v3.0`;
+/** Tells the user how to fix a rejected API key (401); other errors stay as they are. */
+export function explainRejectedKey(error: unknown): unknown {
+	const { httpCode, response } = error as HttpError;
+	if (httpCode !== '401' && response?.status !== 401) return error;
+	return Object.assign(error as object, {
+		message: 'easyVerein rejected the API key',
+		description:
+			"The key was deleted or has expired. Create a new key in easyVerein under Settings → API with 'Schlüssel läuft nicht ab' and enter it in the credential.",
+	});
 }
 
 /** The custom call path below /api/v3.0/, or undefined when it tries to leave it with '..'. */
@@ -69,18 +72,19 @@ export async function apiRequest(
 	body?: IDataObject,
 	retriesLeft = MAX_RATE_LIMIT_RETRIES,
 ): Promise<unknown> {
-	const { host } = await this.getCredentials('easyVereinApi');
 	try {
 		return await this.helpers.httpRequestWithAuthentication.call(this, 'easyVereinApi', {
 			method,
-			url: `${apiBaseUrl(host)}/${path}`,
+			url: `${API_BASE_URL}/${path}`,
 			qs,
 			body,
 			json: true,
 		});
 	} catch (error) {
 		const wait = retriesLeft > 0 ? rateLimitWaitMs(error) : undefined;
-		if (wait === undefined) throw new NodeApiError(this.getNode(), error as JsonObject);
+		if (wait === undefined) {
+			throw new NodeApiError(this.getNode(), explainRejectedKey(error) as JsonObject);
+		}
 		await sleep(wait);
 		return await apiRequest.call(this, method, path, qs, body, retriesLeft - 1);
 	}
