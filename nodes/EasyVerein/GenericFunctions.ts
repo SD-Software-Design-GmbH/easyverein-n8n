@@ -35,7 +35,7 @@ export function explainRejectedKey(error: unknown): unknown {
 	return Object.assign(error as object, {
 		message: 'easyVerein rejected the API key',
 		description:
-			"The key was deleted or has expired. Create a new key in easyVerein under Settings → API with 'Schlüssel läuft nicht ab' and enter it in the credential.",
+			'The key was deleted or has expired. Create a new key in easyVerein under Settings → API and enter it in the credential.',
 	});
 }
 
@@ -64,6 +64,30 @@ export function rateLimitWaitMs(error: unknown): number | undefined {
 	return wait * 1000;
 }
 
+// easyVerein API keys expire after 30 days and can be renewed from day 15 on, which it announces
+// with this response header. n8n only renews credentials in `preAuthentication`, run on the
+// statuses given in `preAuthenticationRetryStatusCode`: a POST to the GET-only `refresh-token`
+// answers 405, so n8n renews the key and stores it in the credential.
+const RENEWAL_HEADER = 'token_refresh_needed';
+const RENEWAL_STATUS = 405;
+
+export function needsRenewal(headers: IDataObject | undefined): boolean {
+	return String(headers?.[RENEWAL_HEADER]).toLowerCase() === 'true';
+}
+
+export async function renewKey(this: Context): Promise<void> {
+	try {
+		await this.helpers.httpRequestWithAuthentication.call(
+			this,
+			'easyVereinApi',
+			{ method: 'POST', url: `${API_BASE_URL}/refresh-token/`, json: true },
+			{ preAuthenticationRetryStatusCode: [401, RENEWAL_STATUS] },
+		);
+	} catch {
+		// The resent POST answers 405 again; the renewed key is stored by then.
+	}
+}
+
 export async function apiRequest(
 	this: Context,
 	method: IHttpRequestMethods,
@@ -73,13 +97,16 @@ export async function apiRequest(
 	retriesLeft = MAX_RATE_LIMIT_RETRIES,
 ): Promise<unknown> {
 	try {
-		return await this.helpers.httpRequestWithAuthentication.call(this, 'easyVereinApi', {
+		const response = (await this.helpers.httpRequestWithAuthentication.call(this, 'easyVereinApi', {
 			method,
 			url: `${API_BASE_URL}/${path}`,
 			qs,
 			body,
 			json: true,
-		});
+			returnFullResponse: true,
+		})) as { body: unknown; headers?: IDataObject };
+		if (needsRenewal(response.headers)) await renewKey.call(this);
+		return response.body;
 	} catch (error) {
 		const wait = retriesLeft > 0 ? rateLimitWaitMs(error) : undefined;
 		if (wait === undefined) {
@@ -90,7 +117,7 @@ export async function apiRequest(
 	}
 }
 
-// Follows `page` (not the `next` link) so credentials are only ever sent to the configured host.
+// Follows `page` (not the `next` link) so the key is only ever sent to easyverein.com.
 export async function apiRequestAllItems(
 	this: Context,
 	path: string,

@@ -4,12 +4,14 @@ import test from 'node:test';
 import generic from '../dist/nodes/EasyVerein/GenericFunctions.js';
 import pollEvents from '../dist/nodes/EasyVereinTrigger/pollEvents.js';
 import actionNode from '../dist/nodes/EasyVerein/EasyVerein.node.js';
+import credentials from '../dist/credentials/EasyVereinApi.credentials.js';
 
 const {
 	explainRejectedKey,
 	apiRequest,
 	apiRequestAllItems,
 	filtersToQuery,
+	needsRenewal,
 	pickFields,
 	rateLimitWaitMs,
 	safeApiPath,
@@ -21,16 +23,23 @@ const T0 = '2026-11-25T10:00:00.000000+01:00';
 const T1 = '2026-11-25T10:05:00.000000+01:00';
 const T2 = '2026-11-25T10:20:00.000000+01:00';
 
-/** Fake n8n context; `respond(options)` returns the response or throws for each request. */
-function fakeContext(respond) {
+/**
+ * Fake n8n context; `respond(options)` returns the body or throws for each request,
+ * `headers` are the response headers of every request.
+ */
+function fakeContext(respond, headers = {}) {
 	const requests = [];
+	const credentialOptions = [];
 	return {
 		requests,
+		credentialOptions,
 		getNode: () => ({ name: 'easyVerein' }),
 		helpers: {
-			httpRequestWithAuthentication: async (_name, options) => {
+			httpRequestWithAuthentication: async (_name, options, additionalOptions) => {
 				requests.push(options);
-				return respond(options, requests.length);
+				credentialOptions.push(additionalOptions);
+				const body = respond(options, requests.length);
+				return options.returnFullResponse ? { body, headers } : body;
 			},
 		},
 	};
@@ -213,4 +222,93 @@ test('explainRejectedKey tells how to replace a rejected API key', () => {
 		httpCode: '500',
 		message: 'x',
 	});
+});
+
+test('needsRenewal reads the token_refresh_needed header', () => {
+	assert.equal(needsRenewal({ token_refresh_needed: 'True' }), true);
+	assert.equal(needsRenewal({ token_refresh_needed: 'False' }), false);
+	assert.equal(needsRenewal(undefined), false);
+});
+
+test('apiRequest renews the key when easyVerein asks for it', async () => {
+	const context = fakeContext(() => ({ ok: true }), { token_refresh_needed: 'True' });
+
+	assert.deepEqual(await apiRequest.call(context, 'GET', 'member'), { ok: true });
+
+	assert.equal(context.requests[1].method, 'POST');
+	assert.equal(context.requests[1].url, 'https://easyverein.com/api/v3.0/refresh-token/');
+	assert.deepEqual(context.credentialOptions[1].preAuthenticationRetryStatusCode, [401, 405]);
+});
+
+test('apiRequest does not renew a fresh key', async () => {
+	const context = fakeContext(() => ({ ok: true }), { token_refresh_needed: 'False' });
+
+	await apiRequest.call(context, 'GET', 'member');
+
+	assert.equal(context.requests.length, 1);
+});
+
+/** Fake credential helper answering `refresh-token` per key; unknown keys get a 401. */
+function fakeRefresh(answers) {
+	const used = [];
+	return {
+		used,
+		helpers: {
+			httpRequest: async (options) => {
+				const key = options.headers.Authorization.replace('Bearer ', '');
+				used.push(key);
+				if (!(key in answers)) throw { httpCode: '401' };
+				return { Bearer: answers[key] };
+			},
+		},
+	};
+}
+
+test('preAuthentication starts with the entered key', async () => {
+	const helper = fakeRefresh({ entered: 'entered' });
+
+	const result = await new credentials.EasyVereinApi().preAuthentication.call(helper, {
+		apiKey: 'entered',
+		token: '',
+	});
+
+	assert.deepEqual(result, { token: 'entered' });
+});
+
+test('preAuthentication renews the current key', async () => {
+	const helper = fakeRefresh({ current: 'renewed' });
+
+	const result = await new credentials.EasyVereinApi().preAuthentication.call(helper, {
+		apiKey: 'entered',
+		token: 'current',
+	});
+
+	assert.deepEqual(result, { token: 'renewed' });
+	assert.deepEqual(helper.used, ['current']);
+});
+
+test('preAuthentication falls back to a newly entered key', async () => {
+	const helper = fakeRefresh({ replacement: 'replacement' });
+
+	const result = await new credentials.EasyVereinApi().preAuthentication.call(helper, {
+		apiKey: 'replacement',
+		token: 'expired',
+	});
+
+	assert.deepEqual(result, { token: 'replacement' });
+	assert.deepEqual(helper.used, ['expired', 'replacement']);
+});
+
+test('preAuthentication explains a rejected key', async () => {
+	const helper = fakeRefresh({});
+
+	await assert.rejects(
+		() =>
+			new credentials.EasyVereinApi().preAuthentication.call(helper, {
+				apiKey: 'dead',
+				token: 'dead',
+			}),
+		/Settings → API/,
+	);
+	assert.deepEqual(helper.used, ['dead']);
 });

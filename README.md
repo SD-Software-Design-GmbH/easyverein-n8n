@@ -8,11 +8,12 @@ Follow the [n8n community nodes installation guide](https://docs.n8n.io/integrat
 
 ## Credentials
 
-The node uses an easyVerein API key.
+The node uses an easyVerein API key and renews it by itself.
 
-1. In easyVerein, go to **Settings → API** and pick the admin group (Administratorgruppe) the key belongs to. The key has exactly the permissions of that group, so use one with only the modules your workflows need.
-2. Tick **"Schlüssel läuft nicht ab"** (the key never expires) and generate the key. Keys without this option expire after 30 days.
-3. In n8n, create an *easyVerein API* credential and paste the key.
+1. In easyVerein, go to **Settings → API**, pick the admin group (Administratorgruppe) the key belongs to and generate a key. The key has exactly the permissions of that group, so use one with only the modules your workflows need.
+2. In n8n, create an *easyVerein API* credential and paste the key.
+
+easyVerein API keys are valid for 30 days and can be renewed from day 15 on. easyVerein announces this in its responses; the node then renews the key and n8n stores the new one in the credential. This needs at least one execution with this credential between day 15 and day 30, which any regularly running workflow or active trigger provides. If no workflow ran for 30 days, the key has expired: create a new one and enter it in the credential.
 
 Deleting the key in easyVerein ends the connection immediately. If easyVerein rejects the key, the node says so and explains how to create a new one.
 
