@@ -45,6 +45,20 @@ export function safeApiPath(path: string): string | undefined {
 	return cleaned.split(/[/?#]/).includes('..') ? undefined : cleaned;
 }
 
+/** The ID of a record, given as ID or as the API URL of the record (e.g. a related field). */
+export function idFromValue(value: string): string {
+	const trimmed = value.trim();
+	if (!trimmed.includes('/')) return trimmed;
+	return trimmed.split(/[?#]/)[0].split('/').filter(Boolean).pop() ?? trimmed;
+}
+
+/** The `query` parameter that makes the API return only the given fields. */
+export function fieldsToQuery(fields: string): IDataObject {
+	const trimmed = fields.trim();
+	if (!trimmed) return {};
+	return { query: trimmed.startsWith('{') ? trimmed : `{${trimmed}}` };
+}
+
 export function pickFields(item: IDataObject, fields: string[]): IDataObject {
 	return Object.fromEntries(
 		fields.filter((field) => field in item).map((field) => [field, item[field]]),

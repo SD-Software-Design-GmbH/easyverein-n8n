@@ -15,7 +15,9 @@ import {
 import {
 	apiRequest,
 	apiRequestAllItems,
+	fieldsToQuery,
 	filtersToQuery,
+	idFromValue,
 	pickFields,
 	safeApiPath,
 	type FilterCollection,
@@ -263,6 +265,8 @@ const PROPERTIES: INodeProperties[] = [
 		type: 'string',
 		required: true,
 		default: '',
+		placeholder: 'e.g. 123',
+		description: 'ID of the record, or its API URL as returned in related fields',
 		displayOptions: {
 			show: { resource: Object.keys(RESOURCES), operation: ['get', 'update', 'delete'] },
 		},
@@ -273,7 +277,7 @@ const PROPERTIES: INodeProperties[] = [
 		type: 'string',
 		required: true,
 		default: '',
-		description: 'ID of the contact detail the member belongs to',
+		description: 'ID of the contact detail the member belongs to, or its API URL',
 		displayOptions: { show: { resource: ['member'], operation: ['create'] } },
 	},
 	{
@@ -291,6 +295,7 @@ const PROPERTIES: INodeProperties[] = [
 		type: 'string',
 		required: true,
 		default: '',
+		description: 'ID of the member, or its API URL',
 		displayOptions: { show: { resource: ['memberGroupAssignment'], operation: ['create'] } },
 	},
 	{
@@ -299,6 +304,7 @@ const PROPERTIES: INodeProperties[] = [
 		type: 'string',
 		required: true,
 		default: '',
+		description: 'ID of the member group, or its API URL',
 		displayOptions: { show: { resource: ['memberGroupAssignment'], operation: ['create'] } },
 	},
 	{
@@ -348,11 +354,24 @@ const PROPERTIES: INodeProperties[] = [
 		show: { resource: Object.keys(RESOURCES), operation: ['getAll'] },
 	}),
 	{
+		displayName: 'Fields',
+		name: 'fields',
+		type: 'string',
+		default: '',
+		placeholder: 'e.g. membership_number,email_or_user_name,contact_details{first_name,family_name}',
+		description:
+			'Comma-separated fields to return. Related records can be expanded in curly braces. If set, Simplify is ignored.',
+		displayOptions: {
+			show: { resource: Object.keys(RESOURCES), operation: ['get', 'getAll'] },
+		},
+	},
+	{
 		displayName: 'Simplify',
 		name: 'simplify',
 		type: 'boolean',
 		default: true,
-		description: 'Whether to return a simplified version of the response instead of the raw data',
+		description:
+			'Whether to return a simplified version of the response instead of the raw data. Ignored if Fields is set.',
 		displayOptions: { show: { resource: SIMPLIFIABLE, operation: ['get', 'getAll'] } },
 	},
 	{
@@ -432,7 +451,8 @@ export function createBody(this: IExecuteFunctions, resource: string, i: number)
 		...(this.getNodeParameter('additionalFields', i, {}, { ensureType: 'json' }) as IDataObject),
 	};
 	for (const [parameter, field] of Object.entries(CREATE_FIELDS[resource] ?? {})) {
-		const value = (this.getNodeParameter(parameter, i) as string).trim();
+		const raw = (this.getNodeParameter(parameter, i) as string).trim();
+		const value = ID_FIELDS.has(field) ? idFromValue(raw) : raw;
 		if (value) body[field] = ID_FIELDS.has(field) && /^\d+$/.test(value) ? Number(value) : value;
 	}
 	return body;
@@ -462,22 +482,31 @@ async function run(this: IExecuteFunctions, i: number): Promise<IDataObject | ID
 	const { endpoint, simpleFields } = RESOURCES[resource];
 	const operation = this.getNodeParameter('operation', i) as Operation;
 	const itemPath = () =>
-		`${endpoint}/${encodeURIComponent(this.getNodeParameter('id', i) as string)}`;
+		`${endpoint}/${encodeURIComponent(idFromValue(this.getNodeParameter('id', i) as string))}`;
+	const selectedFields =
+		operation === 'get' || operation === 'getAll'
+			? fieldsToQuery(this.getNodeParameter('fields', i, '') as string)
+			: {};
 	const simplify = (item: IDataObject) =>
-		simpleFields.length && this.getNodeParameter('simplify', i)
+		simpleFields.length && !selectedFields.query && this.getNodeParameter('simplify', i)
 			? pickFields(item, simpleFields)
 			: item;
 
 	switch (operation) {
 		case 'getAll': {
-			const qs = filtersToQuery(this.getNodeParameter('filters', i) as FilterCollection);
+			const qs = {
+				...filtersToQuery(this.getNodeParameter('filters', i) as FilterCollection),
+				...selectedFields,
+			};
 			const max = this.getNodeParameter('returnAll', i)
 				? Infinity
 				: (this.getNodeParameter('limit', i) as number);
 			return (await apiRequestAllItems.call(this, endpoint, qs, max)).map(simplify);
 		}
 		case 'get':
-			return simplify((await apiRequest.call(this, 'GET', itemPath())) as IDataObject);
+			return simplify(
+				(await apiRequest.call(this, 'GET', itemPath(), selectedFields)) as IDataObject,
+			);
 		case 'create':
 			return (await apiRequest.call(
 				this,

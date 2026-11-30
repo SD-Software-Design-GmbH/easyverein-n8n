@@ -33,7 +33,9 @@ In rare cases two executions try to renew at the same time and one of them fails
 
 Required fields on create have their own inputs (member: contact detail ID and email/username, contact detail: first and family name, group assignment: member and group ID). Everything else goes into the JSON field, using the field names from the API docs.
 
-Get and Get Many return a reduced set of fields by default. Switch off "Simplify" to get everything.
+Get and Get Many return a reduced set of fields by default. Switch off "Simplify" to get everything, or list the fields you want in "Fields", e.g. `membership_number,email_or_user_name,contact_details{first_name,family_name}`. Related records (like the contact detail of a member) come back as an API URL unless you expand them like that.
+
+Wherever an ID is expected you can also paste the API URL of the record, so a related field like `contact_details` can go straight into Contact Detail > Get.
 
 Filters for Get Many are passed through to the API, e.g. `search`, `updated_at__gt` or `ordering`.
 

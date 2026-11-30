@@ -10,7 +10,9 @@ const {
 	explainRejectedKey,
 	apiRequest,
 	apiRequestAllItems,
+	fieldsToQuery,
 	filtersToQuery,
+	idFromValue,
 	needsRenewal,
 	pickFields,
 	rateLimitWaitMs,
@@ -311,4 +313,36 @@ test('preAuthentication explains a rejected key', async () => {
 		/Settings → API/,
 	);
 	assert.deepEqual(helper.used, ['dead']);
+});
+
+test('idFromValue takes an ID or the last part of an API URL', () => {
+	assert.equal(idFromValue('123'), '123');
+	assert.equal(idFromValue(' 123 '), '123');
+	assert.equal(idFromValue('https://easyverein.com/api/v3.0/contact-details/456'), '456');
+	assert.equal(
+		idFromValue('https://easyverein.com/api/v3.0/contact-details/456/?query=%7Bid%7D'),
+		'456',
+	);
+});
+
+test('fieldsToQuery wraps the field list for the API', () => {
+	assert.deepEqual(fieldsToQuery(''), {});
+	assert.deepEqual(fieldsToQuery('id,name'), { query: '{id,name}' });
+	assert.deepEqual(fieldsToQuery('{id,contact_details{first_name}}'), {
+		query: '{id,contact_details{first_name}}',
+	});
+});
+
+test('createBody accepts the API URL of a related record', () => {
+	const parameters = {
+		additionalFields: {},
+		contactDetailId: 'https://easyverein.com/api/v3.0/contact-details/77',
+		emailOrUserName: 'a@example.com',
+	};
+	const context = { getNodeParameter: (name) => parameters[name] };
+
+	assert.deepEqual(createBody.call(context, 'member', 0), {
+		contact_details: 77,
+		email_or_user_name: 'a@example.com',
+	});
 });
