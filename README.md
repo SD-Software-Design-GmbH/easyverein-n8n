@@ -56,12 +56,18 @@ It starts reporting after the workflow is activated, the first poll only sets th
 
 Deleted records are not reported. When an application gets accepted you get "Member Updated", not "New Member". Bulk changes to thousands of members make the next poll slow.
 
-## Examples
+## Example workflows
 
-- New member in easyVerein, send a welcome email
-- Website form creates a contact detail, then the member, then adds them to a group
-- Every event registration as a new row in Google Sheets
-- Weekly email with all members who joined since last week (Get Many with `join_date__gte`)
+The [`examples`](examples) folder has workflows you can import (in n8n: Workflows > Import from File). Each one has a description and notes on its steps, and yellow notes mark where your own logic or another system comes in.
+
+| File | What it does |
+|---|---|
+| [01-external-payment-to-booking](examples/01-external-payment-to-booking.json) | Payments that never touch the bank account (card reader, PayPal, ticket shop) become bookings in easyVerein |
+| [02-access-follows-membership](examples/02-access-follows-membership.json) | New members get access in your other tools, members who left lose it |
+| [03-participant-list-for-helpers](examples/03-participant-list-for-helpers.json) | Registrations for an event go into a spreadsheet or chat that people without easyVerein access can see |
+| [04-member-count-history](examples/04-member-count-history.json) | Saves the member count every month, for dashboards and year-on-year comparisons |
+
+After importing, select your easyVerein credential in every easyVerein node and replace the yellow placeholder steps with your own systems.
 
 ## Support
 

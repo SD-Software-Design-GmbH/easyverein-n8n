@@ -1,0 +1,312 @@
+{
+  "name": "easyVerein: Live participant list for people without easyVerein access",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Live participant list for people without easyVerein access\nThe organisers of an event, the helpers at the door or the trainer often have no easyVerein access, but they need to know who is coming. This workflow writes every registration for one event as a clean row that you can send to a shared spreadsheet or a chat channel.\n\n**Setup**\n1. Create an *easyVerein API* credential (API key from easyVerein under Settings > API, for an admin group that only has the rights this workflow needs).\n2. Select it in every easyVerein node.\n3. Enter the ID of your event in *Which event?* (the number in the address bar of the event).\n4. Put your spreadsheet, chat or database into the yellow step.\n\nRegistrations are also reported when someone registers again, so a spreadsheet step should look for the row first.\n\n**Yellow notes** mark the places where your own logic or another system comes in.",
+        "height": 340,
+        "width": 1300,
+        "color": 7
+      },
+      "id": "e9603ad8-3ea5-550a-a369-980e47bcfda0",
+      "name": "Note: Live participant list for people without easyVerein access",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "event": "newEventRegistration",
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 5,
+              "unit": "minutes"
+            }
+          ]
+        }
+      },
+      "id": "b6123675-cd15-5cb1-a322-6837c0c7260e",
+      "name": "New event registration",
+      "type": "n8n-nodes-easyverein.easyVereinTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "contactDetails",
+        "operation": "get",
+        "id": "={{ $json.participation_address }}"
+      },
+      "id": "73407efe-0bcb-538b-949d-68e33187066a",
+      "name": "Get contact detail",
+      "type": "n8n-nodes-easyverein.easyVerein",
+      "typeVersion": 1,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "event",
+        "operation": "get",
+        "id": "={{ $('New event registration').item.json.participation_event }}"
+      },
+      "id": "716b710f-a0b7-50b5-8377-951613b564c3",
+      "name": "Get event",
+      "type": "n8n-nodes-easyverein.easyVerein",
+      "typeVersion": 1,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.id }}",
+              "operation": "equal",
+              "value2": 123
+            }
+          ]
+        }
+      },
+      "id": "6eacfc43-6930-53f1-b6b3-1e8d0ed2a6b3",
+      "name": "Which event?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        780,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "701d0994-fc5b-5602-859e-9e47b4696ed9",
+              "name": "name",
+              "value": "={{ $('Get contact detail').item.json.first_name }} {{ $('Get contact detail').item.json.family_name }}",
+              "type": "string"
+            },
+            {
+              "id": "742c296f-c9b6-50bf-8ace-db86cfcbc7eb",
+              "name": "email",
+              "value": "={{ $('Get contact detail').item.json.primary_email }}",
+              "type": "string"
+            },
+            {
+              "id": "ec036bd2-ef7b-5d42-9f49-b4cbc2c638c0",
+              "name": "phone",
+              "value": "={{ $('Get contact detail').item.json.mobile_phone }}",
+              "type": "string"
+            },
+            {
+              "id": "b08526e3-c9a4-54b0-84aa-889f1a082dfe",
+              "name": "event",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "1159edb0-47d6-5f57-9093-db02750a3670",
+              "name": "registered_at",
+              "value": "={{ $('New event registration').item.json.created_at }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4426a868-3db5-5112-b745-8bf6fde88c49",
+      "name": "Build row",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1040,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "f4d7a4c3-affa-5c8c-b273-ba1042c49495",
+      "name": "Your tool: spreadsheet, chat or database",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1300,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Your tool: spreadsheet, chat or database\nAppend the row to a Google Sheet, post it to a Slack or Teams channel, write it to Notion or Airtable. A helper list needs few columns, share only what they need.",
+        "height": 200,
+        "width": 240,
+        "color": 3
+      },
+      "id": "d8eb48a8-93b5-564c-b0b4-4d821130da40",
+      "name": "Note: Your tool: spreadsheet, chat or database",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1260,
+        130
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "64ea0f9e-eba3-5e30-a856-47f10109463d",
+      "name": "Other events",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Other events\nRegistrations for other events end here. Duplicate the workflow for a second event, or branch by event ID.",
+        "height": 200,
+        "width": 240,
+        "color": 3
+      },
+      "id": "aa72eb91-e642-51b6-b856-0f29da4a5d3e",
+      "name": "Note: Other events",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1000,
+        350
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Who\nThe registration references the person as `participation_address`.",
+        "height": 140,
+        "width": 240,
+        "color": 4
+      },
+      "id": "6ccc447e-5f17-5c0b-a2bf-b32e3d53bbf4",
+      "name": "Note: Who",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        220,
+        130
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Which event\nThe registration references the event as `participation_event`.",
+        "height": 140,
+        "width": 240,
+        "color": 4
+      },
+      "id": "8a8e4930-ae27-5e93-8fe5-9201ae75b197",
+      "name": "Note: Which event",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        480,
+        130
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Filter\nLets only the registrations of your event through. Change the number.",
+        "height": 140,
+        "width": 240,
+        "color": 4
+      },
+      "id": "d85323fb-bf7e-5987-824f-d8cffa2707c5",
+      "name": "Note: Filter",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        740,
+        130
+      ]
+    }
+  ],
+  "connections": {
+    "New event registration": {
+      "main": [
+        [
+          {
+            "node": "Get contact detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get contact detail": {
+      "main": [
+        [
+          {
+            "node": "Get event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get event": {
+      "main": [
+        [
+          {
+            "node": "Which event?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which event?": {
+      "main": [
+        [
+          {
+            "node": "Build row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Other events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build row": {
+      "main": [
+        [
+          {
+            "node": "Your tool: spreadsheet, chat or database",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}

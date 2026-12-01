@@ -1,0 +1,297 @@
+{
+  "name": "easyVerein: Access in other tools follows the membership",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Access in other tools follows the membership\neasyVerein knows who is a member, but it cannot create or remove accounts in your other tools. This workflow hands over two events: a new member gets access, a member who left loses it.\n\n**Setup**\n1. Create an *easyVerein API* credential (API key from easyVerein under Settings > API, for an admin group that only has the rights this workflow needs).\n2. Select it in every easyVerein node.\n3. Put your systems into the yellow steps (chat, cloud storage, Google Workspace, Microsoft 365, a door system, anything with an API or a n8n node).\n\nA member who left is reported whenever the member is changed afterwards, so make the removal safe to run twice.\n\n**Yellow notes** mark the places where your own logic or another system comes in.",
+        "height": 340,
+        "width": 1300,
+        "color": 7
+      },
+      "id": "76bd1039-c864-5b7c-a323-ad343184f7da",
+      "name": "Note: Access in other tools follows the membership",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "event": "newMember",
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 5,
+              "unit": "minutes"
+            }
+          ]
+        }
+      },
+      "id": "4bf6fff7-469b-50c1-be7f-61b8b870bff8",
+      "name": "New member",
+      "type": "n8n-nodes-easyverein.easyVereinTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "contactDetails",
+        "operation": "get",
+        "id": "={{ $json.contact_details }}"
+      },
+      "id": "cf31c785-567d-5491-b374-85b5cc9d280a",
+      "name": "Get contact detail (new)",
+      "type": "n8n-nodes-easyverein.easyVerein",
+      "typeVersion": 1,
+      "position": [
+        260,
+        -220
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "f8135a16-fcd8-5bda-9ddf-8090ca2408a3",
+      "name": "Your system: create access",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        520,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Your system: create access\nCreate the account or send the invitation here. The email address is in `primary_email`, the name in `first_name` and `family_name`.",
+        "height": 200,
+        "width": 240,
+        "color": 3
+      },
+      "id": "e30f090d-e5ff-5a7d-a76a-e3715ca5f11a",
+      "name": "Note: Your system: create access",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        480,
+        -90
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Onboarding\nStarts for every new member. The first check after activating only sets the starting point.",
+        "height": 130,
+        "width": 240,
+        "color": 4
+      },
+      "id": "247ea276-ee72-52b1-9ea0-ddd8b70a8beb",
+      "name": "Note: Onboarding",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -250
+      ]
+    },
+    {
+      "parameters": {
+        "event": "memberUpdated",
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 5,
+              "unit": "minutes"
+            }
+          ]
+        }
+      },
+      "id": "c1eb72a5-5c73-5b29-945e-2f27eeb8866d",
+      "name": "Member updated",
+      "type": "n8n-nodes-easyverein.easyVereinTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "contactDetails",
+        "operation": "get",
+        "id": "={{ $('Member updated').item.json.contact_details }}"
+      },
+      "id": "424d1cb1-3df0-5d38-9298-bc6d71a41bb9",
+      "name": "Get contact detail (updated)",
+      "type": "n8n-nodes-easyverein.easyVerein",
+      "typeVersion": 1,
+      "position": [
+        260,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ Boolean($('Member updated').item.json.resignation_date) && $('Member updated').item.json.resignation_date <= $now.toFormat('yyyy-MM-dd') }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "ce791c50-8cda-55de-9cc0-13cf4407430e",
+      "name": "Has the member left?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        520,
+        220
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a582c175-4ca7-59b0-ba95-1284bdd051b3",
+      "name": "Your system: remove access",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        780,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Your system: remove access\nRemove the account or the group membership here. The email address is in `primary_email`.",
+        "height": 200,
+        "width": 240,
+        "color": 3
+      },
+      "id": "a89c4731-4bdc-5af6-a703-4925f2c17555",
+      "name": "Note: Your system: remove access",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        740,
+        350
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "63f00101-f4b6-536f-9a55-af40f77900be",
+      "name": "Nothing to do",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        780,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Nothing to do\nAny other change of a member ends here. Add logic if other changes matter to you, e.g. a changed email address.",
+        "height": 200,
+        "width": 240,
+        "color": 3
+      },
+      "id": "433e07ef-b869-59c3-acbe-6ca60f9bbb32",
+      "name": "Note: Nothing to do",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        740,
+        570
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Offboarding\nStarts for every changed member. The condition lets only members through whose leaving date is today or earlier (members who are still in their notice period keep their access).",
+        "height": 130,
+        "width": 240,
+        "color": 4
+      },
+      "id": "fb574d17-6a1d-5c42-a1e7-0949b0a6cc62",
+      "name": "Note: Offboarding",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        570
+      ]
+    }
+  ],
+  "connections": {
+    "New member": {
+      "main": [
+        [
+          {
+            "node": "Get contact detail (new)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get contact detail (new)": {
+      "main": [
+        [
+          {
+            "node": "Your system: create access",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Member updated": {
+      "main": [
+        [
+          {
+            "node": "Get contact detail (updated)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get contact detail (updated)": {
+      "main": [
+        [
+          {
+            "node": "Has the member left?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has the member left?": {
+      "main": [
+        [
+          {
+            "node": "Your system: remove access",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Nothing to do",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}

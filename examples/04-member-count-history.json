@@ -1,0 +1,174 @@
+{
+  "name": "easyVerein: Member count over time",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Member count over time\neasyVerein shows how many members you have today. For the annual meeting, the board dashboard or a year-on-year comparison you need the numbers over time. This workflow saves one row on the first of every month.\n\n**Setup**\n1. Create an *easyVerein API* credential (API key from easyVerein under Settings > API, for an admin group that only has the rights this workflow needs).\n2. Select it in every easyVerein node.\n3. Put your spreadsheet, database or dashboard tool into the yellow step.\n\nThe count goes through all members, about 100 per request. For a club with several thousand members that takes a moment, and easyVerein allows 100 requests per minute.\n\n**Yellow notes** mark the places where your own logic or another system comes in.",
+        "height": 340,
+        "width": 1300,
+        "color": 7
+      },
+      "id": "f25aaecb-b400-5e11-a0f1-3249aba0d7f8",
+      "name": "Note: Member count over time",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "months",
+              "triggerAtDayOfMonth": 1,
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "id": "0184416d-8c0f-55d5-94ac-1444ca7276ed",
+      "name": "First of the month",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "member",
+        "operation": "getAll",
+        "returnAll": true,
+        "filters": {
+          "has_left": false,
+          "is_application": false
+        },
+        "fields": "id"
+      },
+      "id": "137c9555-67c2-59fb-b7bf-3641f0bd2e3c",
+      "name": "Get members",
+      "type": "n8n-nodes-easyverein.easyVerein",
+      "typeVersion": 1,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { date: $now.toFormat('yyyy-MM-dd'), members: $input.all().length } }];"
+      },
+      "id": "7563d3d3-ebec-5479-8dde-ba7d2de5ce55",
+      "name": "Count",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "81f2bcbc-ba8f-5bd5-89d1-baa1abd18174",
+      "name": "Your tool: spreadsheet or dashboard",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        780,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Your tool: spreadsheet or dashboard\nAppend the row (*date*, *members*) to a Google Sheet or a database, or send it to your BI tool. Add more columns here, for example the number per member group.",
+        "height": 200,
+        "width": 240,
+        "color": 3
+      },
+      "id": "c4d8a38a-e5af-553e-ab24-3b9a6c07bfdf",
+      "name": "Note: Your tool: spreadsheet or dashboard",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        740,
+        130
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Members\nOnly the ID is requested (*Fields*), so the answer stays small. Members who left and applications are not counted.",
+        "height": 170,
+        "width": 240,
+        "color": 4
+      },
+      "id": "4a2d5faf-8dd9-5bba-8060-cede4067f51e",
+      "name": "Note: Members",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        220,
+        130
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Count\nCounts the members and adds today's date. Per member group: use *Member Group Assignment > Get Many* with the filter *Member Group ID* instead.",
+        "height": 170,
+        "width": 240,
+        "color": 4
+      },
+      "id": "49bb3503-d558-55b2-8d6d-d247ee940b43",
+      "name": "Note: Count",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        480,
+        130
+      ]
+    }
+  ],
+  "connections": {
+    "First of the month": {
+      "main": [
+        [
+          {
+            "node": "Get members",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get members": {
+      "main": [
+        [
+          {
+            "node": "Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Count": {
+      "main": [
+        [
+          {
+            "node": "Your tool: spreadsheet or dashboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}

@@ -1,0 +1,211 @@
+{
+  "name": "easyVerein: Payment from another channel becomes a booking",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Payment from another channel becomes a booking\neasyVerein imports bank transactions. Payments that never touch the bank account (card reader at the summer party, PayPal, a ticket shop, a cake sale) are missing in the books. This workflow creates a booking in easyVerein for every such payment.\n\n**Setup**\n1. Create an *easyVerein API* credential (API key from easyVerein under Settings > API, for an admin group that only has the rights this workflow needs).\n2. Select it in every easyVerein node.\n3. Send a test payment to the webhook URL (open the webhook node) as JSON, e.g. `{\"payer_name\": \"Nathan Smith\", \"amount\": 12.5, \"date\": \"2026-06-20\", \"reference\": \"Cake sale\"}`.\n4. Switch the webhook to *Production URL* and activate the workflow.\n\nNeeds the bookkeeping module and write access to it.\n\n**Yellow notes** mark the places where your own logic or another system comes in.",
+        "height": 340,
+        "width": 1300,
+        "color": 7
+      },
+      "id": "2fced224-2491-5977-b989-6236c7cdac40",
+      "name": "Note: Payment from another channel becomes a booking",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "easyverein-payment",
+        "options": {}
+      },
+      "id": "37b6b32a-473c-5b62-b10b-1b1eeeeaf4f9",
+      "name": "Payment received",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "123c15b2-0733-5f77-9f11-654a9540ed52"
+    },
+    {
+      "parameters": {
+        "content": "## Your payment provider\nReplace this webhook with the trigger of your provider (SumUp, PayPal, Stripe, a shop system) or keep it and let the provider call it. The next step maps whatever arrives.",
+        "height": 200,
+        "width": 240,
+        "color": 3
+      },
+      "id": "457bec26-003b-521a-b6aa-120a85bc8b13",
+      "name": "Note: Your payment provider",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        130
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "af1326e7-60e4-54da-97fa-87f7c9b66eba",
+              "name": "receiver",
+              "value": "={{ $json.body.payer_name }}",
+              "type": "string"
+            },
+            {
+              "id": "c8453073-5a14-5ba8-8732-4b99b04317fe",
+              "name": "date",
+              "value": "={{ $json.body.date ?? $now.toFormat('yyyy-MM-dd') }}",
+              "type": "string"
+            },
+            {
+              "id": "cf869a15-5e45-535c-b02f-5aa8dfdb698b",
+              "name": "amount",
+              "value": "={{ Number($json.body.amount) }}",
+              "type": "number"
+            },
+            {
+              "id": "be63b5a6-81e9-5517-980a-142648eec337",
+              "name": "reference",
+              "value": "={{ $json.body.reference }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5718364f-677e-5be4-89d4-14591cf09a2d",
+      "name": "Map payment",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Map payment\nBrings the payment into the shape easyVerein needs: *receiver*, *date* (YYYY-MM-DD) and *amount* (negative for expenses). Adjust the expressions to the payload of your provider.",
+        "height": 200,
+        "width": 240,
+        "color": 4
+      },
+      "id": "bce28680-7bd4-57ae-b65a-4eba7ee879e6",
+      "name": "Note: Map payment",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        220,
+        130
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "0ff84a61-52ad-525c-95f1-04bb05a26f75",
+      "name": "Your logic",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Your logic\nOptional: add rules here. For example find the open invoice for the reference (*Invoice > Get Many* with the filter *Search*) and hand its ID to the booking, or pick a booking project per payment type.",
+        "height": 200,
+        "width": 240,
+        "color": 3
+      },
+      "id": "5cc618a4-44b4-5d31-9b2a-cbe577b912e1",
+      "name": "Note: Your logic",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        480,
+        130
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "booking",
+        "operation": "create",
+        "receiver": "={{ $json.receiver }}",
+        "date": "={{ $json.date }}",
+        "amount": "={{ $json.amount }}",
+        "additionalFields": "={{ JSON.stringify({ description: $json.reference }) }}"
+      },
+      "id": "353a5d95-e87e-5d90-960d-ab6b4a41ac8b",
+      "name": "Create booking",
+      "type": "n8n-nodes-easyverein.easyVerein",
+      "typeVersion": 1,
+      "position": [
+        780,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Booking\nCreates the booking. More fields (booking project, billing account, related invoice) go into *Additional Fields (JSON)*, with the field names from the API documentation.",
+        "height": 200,
+        "width": 240,
+        "color": 4
+      },
+      "id": "cbda46ae-34f1-5cb1-8455-88aeefc01be7",
+      "name": "Note: Booking",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        740,
+        130
+      ]
+    }
+  ],
+  "connections": {
+    "Payment received": {
+      "main": [
+        [
+          {
+            "node": "Map payment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map payment": {
+      "main": [
+        [
+          {
+            "node": "Your logic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Your logic": {
+      "main": [
+        [
+          {
+            "node": "Create booking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}
