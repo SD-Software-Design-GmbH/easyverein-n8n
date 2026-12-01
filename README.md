@@ -31,13 +31,15 @@ In rare cases two executions try to renew at the same time and one of them fails
 | Booking | Get Many, Create |
 | Custom API Call | GET, POST, PATCH, DELETE on any path below `/api/v3.0/` |
 
-Required fields on create have their own inputs (member: contact detail ID and email/username, contact detail: first and family name, group assignment: member and group ID). Everything else goes into the JSON field, using the field names from the API docs.
+Required fields on create have their own inputs: member (contact detail ID, email/username), contact detail (first and family name), group assignment (member and group ID), booking (receiver, date, amount) and invoice (receiver or contact detail, items). Everything else goes into the JSON field, using the field names from the API docs.
+
+An invoice is created together with its items, the total price is the sum of the items. It stays a draft unless you switch off "Draft".
 
 Get and Get Many return a reduced set of fields by default. Switch off "Simplify" to get everything, or list the fields you want in "Fields", e.g. `membership_number,email_or_user_name,contact_details{first_name,family_name}`. Related records (like the contact detail of a member) come back as an API URL unless you expand them like that.
 
 Wherever an ID is expected you can also paste the API URL of the record, so a related field like `contact_details` can go straight into Contact Detail > Get.
 
-Filters for Get Many are passed through to the API, e.g. `search`, `updated_at__gt` or `ordering`.
+Get Many has an input for the common filters of each resource (for example member group, join date or search). Any other query parameter of the API can be added under "Additional Filters", e.g. `updated_at__gt` or `ordering`.
 
 easyVerein allows 100 requests per minute. If you hit the limit the node waits and retries (up to three times).
 

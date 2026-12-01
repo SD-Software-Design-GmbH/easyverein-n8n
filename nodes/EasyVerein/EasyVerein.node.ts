@@ -22,6 +22,7 @@ import {
 	safeApiPath,
 	type FilterCollection,
 } from './GenericFunctions';
+import { filterProperty, filtersFromParameter } from './filters';
 
 type Operation = 'getAll' | 'get' | 'create' | 'update' | 'delete';
 
@@ -165,10 +166,17 @@ const CREATE_FIELDS: Record<string, Record<string, string>> = {
 	member: { contactDetailId: 'contact_details', emailOrUserName: 'email_or_user_name' },
 	contactDetails: { firstName: 'first_name', familyName: 'family_name' },
 	memberGroupAssignment: { memberId: 'user_object', memberGroupId: 'member_group' },
+	booking: { receiver: 'receiver', date: 'date', amount: 'amount' },
+	invoice: {
+		receiver: 'receiver',
+		relatedAddressId: 'related_address',
+		date: 'date',
+		description: 'description',
+	},
 };
 
 // References the API expects as numeric IDs.
-const ID_FIELDS = new Set(['contact_details', 'user_object', 'member_group']);
+const ID_FIELDS = new Set(['contact_details', 'user_object', 'member_group', 'related_address']);
 
 const OPERATION_DESCRIPTIONS: Record<Operation, (name: string, plural: string) => string> = {
 	getAll: (_name, plural) => `Retrieve a list of ${plural}`,
@@ -183,17 +191,18 @@ const SIMPLIFIABLE = Object.keys(RESOURCES).filter(
 );
 
 const filtersProperty = (
+	displayName: string,
 	name: string,
 	show: INodeProperties['displayOptions'],
 ): INodeProperties => ({
-	displayName: 'Filters',
+	displayName,
 	name,
 	type: 'fixedCollection',
 	typeOptions: { multipleValues: true },
 	placeholder: 'Add Filter',
 	default: {},
 	description:
-		"Query parameters of the API, e.g. 'search' or 'updated_at__gt'. See the easyVerein API documentation.",
+		"Any other query parameter of the API, e.g. 'updated_at__gt' or 'ordering'. See the easyVerein API documentation.",
 	displayOptions: show,
 	options: [
 		{
@@ -219,6 +228,8 @@ const jsonProperty = (
 	description: 'Fields with their names from the easyVerein API documentation (API v3.0)',
 	displayOptions: show,
 });
+
+const filterProperties = Object.keys(RESOURCES).map((resource) => filterProperty(resource));
 
 const operationProperties: INodeProperties[] = Object.entries(RESOURCES).map(
 	([resource, { name, plural, operations }]) => ({
@@ -325,6 +336,109 @@ const PROPERTIES: INodeProperties[] = [
 		description: "Required unless the contact is a company ('is_company' and 'company_name')",
 		displayOptions: { show: { resource: ['contactDetails'], operation: ['create'] } },
 	},
+	{
+		displayName: 'Receiver',
+		name: 'receiver',
+		type: 'string',
+		required: true,
+		default: '',
+		placeholder: 'e.g. Example Supplies Ltd.',
+		description: 'Who the booking is with',
+		displayOptions: { show: { resource: ['booking'], operation: ['create'] } },
+	},
+	{
+		displayName: 'Date',
+		name: 'date',
+		type: 'string',
+		required: true,
+		default: '',
+		placeholder: 'e.g. 2026-01-31',
+		description: 'Date of the booking in the format YYYY-MM-DD',
+		displayOptions: { show: { resource: ['booking'], operation: ['create'] } },
+	},
+	{
+		displayName: 'Amount',
+		name: 'amount',
+		type: 'number',
+		typeOptions: { numberPrecision: 2 },
+		required: true,
+		default: 0,
+		description: 'Amount of the booking in euros, negative for expenses',
+		displayOptions: { show: { resource: ['booking'], operation: ['create'] } },
+	},
+	{
+		displayName: 'Receiver',
+		name: 'receiver',
+		type: 'string',
+		default: '',
+		placeholder: 'e.g. Nathan Smith',
+		description:
+			'Name and address of the invoice receiver. Required unless a contact detail is given.',
+		displayOptions: { show: { resource: ['invoice'], operation: ['create'] } },
+	},
+	{
+		displayName: 'Contact Detail ID',
+		name: 'relatedAddressId',
+		type: 'string',
+		default: '',
+		placeholder: 'e.g. 123',
+		description:
+			'ID of the contact detail the invoice is for, or its API URL. The receiver is taken from it if left empty.',
+		displayOptions: { show: { resource: ['invoice'], operation: ['create'] } },
+	},
+	{
+		displayName: 'Date',
+		name: 'date',
+		type: 'string',
+		default: '',
+		placeholder: 'e.g. 2026-01-31',
+		description: 'Date of the invoice in the format YYYY-MM-DD. Today if left empty.',
+		displayOptions: { show: { resource: ['invoice'], operation: ['create'] } },
+	},
+	{
+		displayName: 'Description',
+		name: 'description',
+		type: 'string',
+		default: '',
+		placeholder: 'e.g. Membership fee 2026',
+		displayOptions: { show: { resource: ['invoice'], operation: ['create'] } },
+	},
+	{
+		displayName: 'Items',
+		name: 'invoiceItems',
+		type: 'fixedCollection',
+		typeOptions: { multipleValues: true },
+		placeholder: 'Add Item',
+		default: {},
+		description: 'The positions of the invoice. The total price is the sum of all items.',
+		displayOptions: { show: { resource: ['invoice'], operation: ['create'] } },
+		options: [
+			{
+				name: 'item',
+				displayName: 'Item',
+				values: [
+					{ displayName: 'Title', name: 'title', type: 'string', default: '' },
+					{ displayName: 'Quantity', name: 'quantity', type: 'number', default: 1 },
+					{
+						displayName: 'Unit Price',
+						name: 'unitPrice',
+						type: 'number',
+						typeOptions: { numberPrecision: 2 },
+						default: 0,
+					},
+				],
+			},
+		],
+	},
+	{
+		displayName: 'Draft',
+		name: 'isDraft',
+		type: 'boolean',
+		default: true,
+		description:
+			'Whether to keep the invoice as a draft that can still be edited. Turn off to finalize it.',
+		displayOptions: { show: { resource: ['invoice'], operation: ['create'] } },
+	},
 	jsonProperty('Additional Fields (JSON)', 'additionalFields', {
 		show: { resource: Object.keys(RESOURCES), operation: ['create'] },
 	}),
@@ -350,7 +464,8 @@ const PROPERTIES: INodeProperties[] = [
 			show: { resource: Object.keys(RESOURCES), operation: ['getAll'], returnAll: [false] },
 		},
 	},
-	filtersProperty('filters', {
+	...filterProperties,
+	filtersProperty('Additional Filters', 'additionalFilters', {
 		show: { resource: Object.keys(RESOURCES), operation: ['getAll'] },
 	}),
 	{
@@ -358,7 +473,8 @@ const PROPERTIES: INodeProperties[] = [
 		name: 'fields',
 		type: 'string',
 		default: '',
-		placeholder: 'e.g. membership_number,email_or_user_name,contact_details{first_name,family_name}',
+		placeholder:
+			'e.g. membership_number,email_or_user_name,contact_details{first_name,family_name}',
 		description:
 			'Comma-separated fields to return. Related records can be expanded in curly braces. If set, Simplify is ignored.',
 		displayOptions: {
@@ -391,7 +507,7 @@ const PROPERTIES: INodeProperties[] = [
 		description: "Path below /api/v3.0/, e.g. 'member-group' or 'member/123'",
 		displayOptions: { show: { resource: ['custom'] } },
 	},
-	filtersProperty('customQuery', { show: { resource: ['custom'] } }),
+	filtersProperty('Query Parameters', 'customQuery', { show: { resource: ['custom'] } }),
 	jsonProperty('Body (JSON)', 'customBody', {
 		show: { resource: ['custom'], customMethod: ['POST', 'PATCH'] },
 	}),
@@ -445,15 +561,56 @@ export class EasyVerein implements INodeType {
 	}
 }
 
-/** The create body: the JSON fields plus the dedicated required-field parameters that are filled. */
+/** A JSON parameter as object; empty input counts as no fields. */
+export function jsonParameter(this: IExecuteFunctions, name: string, i: number): IDataObject {
+	const raw = this.getNodeParameter(name, i, '{}') as string | IDataObject;
+	if (typeof raw !== 'string') return raw;
+	if (!raw.trim()) return {};
+	try {
+		return JSON.parse(raw) as IDataObject;
+	} catch {
+		throw new NodeOperationError(this.getNode(), `The JSON in '${name}' is not valid`, {
+			itemIndex: i,
+			description: 'Fix the JSON or clear the field',
+		});
+	}
+}
+
+/** The positions of an invoice for the API, and the sum they add up to. */
+export function invoiceItemsFromParameter(items: IDataObject): {
+	invoice_items: IDataObject[];
+	total_price: number;
+} {
+	const rows = (items.item ?? []) as Array<{ title: string; quantity: number; unitPrice: number }>;
+	const invoice_items = rows.map((row) => ({
+		title: row.title,
+		quantity: row.quantity,
+		unit_price: row.unitPrice,
+	}));
+	const sum = rows.reduce((total, row) => total + row.quantity * row.unitPrice, 0);
+	return { invoice_items, total_price: Math.round(sum * 100) / 100 };
+}
+
+/** The create body: the JSON fields plus the dedicated parameters that are filled. */
 export function createBody(this: IExecuteFunctions, resource: string, i: number): IDataObject {
-	const body = {
-		...(this.getNodeParameter('additionalFields', i, {}, { ensureType: 'json' }) as IDataObject),
-	};
+	const body = { ...jsonParameter.call(this, 'additionalFields', i) };
 	for (const [parameter, field] of Object.entries(CREATE_FIELDS[resource] ?? {})) {
-		const raw = (this.getNodeParameter(parameter, i) as string).trim();
-		const value = ID_FIELDS.has(field) ? idFromValue(raw) : raw;
+		const raw = this.getNodeParameter(parameter, i) as string | number;
+		if (typeof raw === 'number') {
+			body[field] = raw;
+			continue;
+		}
+		const text = raw.trim();
+		const value = ID_FIELDS.has(field) ? idFromValue(text) : text;
 		if (value) body[field] = ID_FIELDS.has(field) && /^\d+$/.test(value) ? Number(value) : value;
+	}
+	if (resource === 'invoice') {
+		const { invoice_items, total_price } = invoiceItemsFromParameter(
+			this.getNodeParameter('invoiceItems', i, {}) as IDataObject,
+		);
+		body.is_draft = this.getNodeParameter('isDraft', i) as boolean;
+		if (invoice_items.length) body.invoice_items = invoice_items;
+		if (body.total_price === undefined && invoice_items.length) body.total_price = total_price;
 	}
 	return body;
 }
@@ -474,7 +631,7 @@ async function run(this: IExecuteFunctions, i: number): Promise<IDataObject | ID
 		const body =
 			method === 'GET' || method === 'DELETE'
 				? undefined
-				: (this.getNodeParameter('customBody', i, {}, { ensureType: 'json' }) as IDataObject);
+				: jsonParameter.call(this, 'customBody', i);
 		// An empty answer (e.g. 204 on DELETE) becomes an empty item.
 		return ((await apiRequest.call(this, method, path, qs, body)) as IDataObject) || {};
 	}
@@ -495,7 +652,8 @@ async function run(this: IExecuteFunctions, i: number): Promise<IDataObject | ID
 	switch (operation) {
 		case 'getAll': {
 			const qs = {
-				...filtersToQuery(this.getNodeParameter('filters', i) as FilterCollection),
+				...filtersFromParameter(resource, this.getNodeParameter('filters', i, {}) as IDataObject),
+				...filtersToQuery(this.getNodeParameter('additionalFilters', i) as FilterCollection),
 				...selectedFields,
 			};
 			const max = this.getNodeParameter('returnAll', i)
@@ -508,20 +666,16 @@ async function run(this: IExecuteFunctions, i: number): Promise<IDataObject | ID
 				(await apiRequest.call(this, 'GET', itemPath(), selectedFields)) as IDataObject,
 			);
 		case 'create':
+			// Invoices are created together with their items by this action.
 			return (await apiRequest.call(
 				this,
 				'POST',
-				endpoint,
+				resource === 'invoice' ? `${endpoint}/create-invoice` : endpoint,
 				{},
 				createBody.call(this, resource, i),
 			)) as IDataObject;
 		case 'update': {
-			const body = this.getNodeParameter(
-				'updateFields',
-				i,
-				{},
-				{ ensureType: 'json' },
-			) as IDataObject;
+			const body = jsonParameter.call(this, 'updateFields', i);
 			return (await apiRequest.call(this, 'PATCH', itemPath(), {}, body)) as IDataObject;
 		}
 		case 'delete':
