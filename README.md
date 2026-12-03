@@ -82,7 +82,12 @@ npm test
 npm run dev   # local n8n on http://localhost:5678 with the node loaded
 ```
 
-To release, run `npm run release`. It bumps the version, updates the changelog, tags and pushes, and the GitHub workflow publishes to npm. For the very first release the workflow needs an npm token in the `NPM_TOKEN` secret. After that, switch to trusted publishing in the package settings on npmjs.com and remove the secret.
+To release:
+
+1. Collect the changes in `CHANGELOG.md` under `## [Unveröffentlicht]` (German, written for clubs, sections `Neu`, `Verbessert`, `Behoben`, `Entfernt`). Rename that heading to `## [x.y.z] - YYYY-MM-DD`, add a new empty `## [Unveröffentlicht]` above it and commit.
+2. Run `npm version x.y.z` and `git push --follow-tags`.
+
+The tag starts two workflows: `Publish` lints, builds and publishes to npm, `GitHub Release` creates the GitHub release with the notes of that version from `CHANGELOG.md`. easyVerein shows them in its public changelog. Don't use `npm run release` locally, it would overwrite `CHANGELOG.md` with commit messages (the script stays because the publish workflow calls it). Publishing needs trusted publishing on npmjs.com or an npm token in the `NPM_TOKEN` secret.
 
 ## License
 

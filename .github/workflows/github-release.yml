@@ -1,0 +1,50 @@
+# Creates the GitHub release for a version tag (e.g. 1.2.0 or v1.2.0) with the
+# matching section of CHANGELOG.md as release notes. easyVerein reads published
+# releases through its GitHub webhook and shows them in its public changelog
+# (/api/v3.0/changelog/), so write the notes for clubs, not for developers.
+
+name: GitHub Release
+
+on:
+  push:
+    tags:
+      - '*.*.*'
+
+permissions:
+  contents: write
+
+env:
+  PRODUCT: n8n
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read release notes from CHANGELOG.md
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v heading="## [$version]" '
+            index($0, heading) == 1 { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "::error file=CHANGELOG.md::No notes under '## [$version]' in CHANGELOG.md."
+            exit 1
+          fi
+
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          title="$PRODUCT $version"
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --title "$title" --notes-file release-notes.md
+          else
+            prerelease=""
+            case "$version" in *-*) prerelease="--prerelease" ;; esac
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "$title" --notes-file release-notes.md $prerelease
+          fi
