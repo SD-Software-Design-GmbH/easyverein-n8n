@@ -1,0 +1,279 @@
+{
+  "name": "easyVerein: Prospects from any source become members",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "id": "7efea862-5901-5533-baf4-606cee55a1e1",
+      "name": "Every morning",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Stand-in for your list. Replace this node with Google Sheets, HubSpot, Airtable or anything else.\nreturn [\n  { json: { email: 'nathan@example.com', name: 'Nathan Smith', status: 'Prospect' } },\n  { json: { email: 'jane@example.com', name: 'Jane Doe', status: 'Prospect' } },\n];"
+      },
+      "id": "1ee1995a-f99e-5876-bf70-4f70d17e8877",
+      "name": "Example prospects",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "member",
+        "operation": "getAll",
+        "returnAll": true,
+        "filters": {
+          "is_application": true
+        },
+        "fields": "contact_details{primary_email}"
+      },
+      "id": "03d4ab95-5f24-5a3b-bfe9-a4238c4b73cc",
+      "name": "Open applications",
+      "type": "n8n-nodes-easyverein.easyVerein",
+      "typeVersion": 1,
+      "position": [
+        600,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "member",
+        "operation": "getAll",
+        "returnAll": true,
+        "filters": {
+          "is_application": false,
+          "join_date__gte": "={{ $now.minus({ days: 60 }).toFormat('yyyy-MM-dd') }}"
+        },
+        "fields": "contact_details{primary_email}"
+      },
+      "id": "98ff927b-39f9-5eaa-bbae-cb8608928f3a",
+      "name": "Recent members",
+      "type": "n8n-nodes-easyverein.easyVerein",
+      "typeVersion": 1,
+      "position": [
+        900,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const mail = (value) => String(value ?? '').trim().toLowerCase();\nconst known = new Map();\nconst remember = (items, status) => {\n  for (const { json } of items) {\n    const address = mail(json.contact_details?.primary_email);\n    if (address && !known.has(address)) known.set(address, status);\n  }\n};\n\nremember($input.all(), 'Member');\nremember($('Open applications').all(), 'Application received');\n\nreturn $('Example prospects').all()\n  .filter(({ json }) => known.has(mail(json.email)))\n  .map(({ json }) => ({ json: { ...json, new_status: known.get(mail(json.email)) } }));"
+      },
+      "id": "733fdf33-10d3-59e7-b51b-c1be828f1962",
+      "name": "Match by email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "843f09ca-6398-5bea-b9b1-9e9639127ca3",
+      "name": "Extend here: update your list",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1500,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Schedule\nRuns every morning at 7. Change it to what fits.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "153137d7-f5c8-5848-8272-b30b0d1536fb",
+      "name": "Note: Every morning",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -90,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Your list\nStand-in for your prospects. Replace it with the node of your system.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "cf48dc38-2859-5735-8ee0-a236ab2e76d4",
+      "name": "Note: Example prospects",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        210,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Applications\nAll open membership applications with the email of the applicant. Runs once, not once per prospect.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "d92a6bca-207b-5529-986f-b246d77beb50",
+      "name": "Note: Open applications",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        510,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## New members\nEveryone who joined in the last 60 days. Change the number of days if you check less often.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "8ea91b60-05e1-5429-81f4-f277a36eb6a3",
+      "name": "Note: Recent members",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        810,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Match\nKeeps the prospects whose email address is in easyVerein and adds `new_status`: Member or Application received.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "e55c3256-7961-5b7e-96c9-b8a982cf4117",
+      "name": "Note: Match by email",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1110,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Extend here\nSet the status in your list or CRM to `new_status`, tell whoever follows up, stop the sales emails to this person.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "38b9707c-8728-5de3-a105-8036404434fd",
+      "name": "Note: Extend here: update your list",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1410,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "# Prospects from any source become members\nCompares a list of prospects from anywhere (Google Sheet, HubSpot, Airtable, a form tool) with easyVerein. Everyone who has applied or become a member since is found by email address. The result tells you who to move on in your list.\n\n**Setup**\n1. Create an easyVerein API credential (API key from easyVerein under Settings > API, for an admin group that only has the rights this workflow needs).\n2. Select it in every easyVerein node.\n\n3. Replace Example prospects with your own source. Each item needs an email address.\n\n**Test**: run the workflow with Execute workflow. With the example list nothing matches unless you use the email address of a real applicant.\n\nNodes named **Extend here** do nothing. They mark the places where your own logic or another system comes in.",
+        "height": 478,
+        "width": 760,
+        "color": 4
+      },
+      "id": "87a1f2c4-ed1c-5dbe-b09c-207a8cfb9963",
+      "name": "Note: About this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -90,
+        -748
+      ]
+    }
+  ],
+  "connections": {
+    "Every morning": {
+      "main": [
+        [
+          {
+            "node": "Example prospects",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Example prospects": {
+      "main": [
+        [
+          {
+            "node": "Open applications",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open applications": {
+      "main": [
+        [
+          {
+            "node": "Recent members",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recent members": {
+      "main": [
+        [
+          {
+            "node": "Match by email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match by email": {
+      "main": [
+        [
+          {
+            "node": "Extend here: update your list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}

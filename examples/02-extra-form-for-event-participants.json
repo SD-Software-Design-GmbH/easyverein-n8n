@@ -1,0 +1,355 @@
+{
+  "name": "easyVerein: An extra form for selected participants of an event",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "86b07086-10e0-5339-9f91-bcfc74f995cb",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5e1690b7-9552-5cec-905f-0f51831e17a2",
+              "name": "event_id",
+              "value": "123",
+              "type": "string"
+            },
+            {
+              "id": "e181b300-0bf8-553e-8678-51e0ad46d350",
+              "name": "form_link",
+              "value": "https://example.com/form",
+              "type": "string"
+            },
+            {
+              "id": "aa022c41-0e9b-51db-a26b-26db754b3d3e",
+              "name": "subject",
+              "value": "A short form for our event",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "354d58a4-0c97-510f-8339-a0758e7d8452",
+      "name": "Enter data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        300,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "participation",
+        "operation": "getAll",
+        "returnAll": true,
+        "filters": {
+          "participation_event": "={{ $json.event_id }}",
+          "is_companion": false
+        },
+        "fields": "participation_address"
+      },
+      "id": "bc982f82-9858-5e66-b837-4792e5529674",
+      "name": "Get registrations",
+      "type": "n8n-nodes-easyverein.easyVerein",
+      "typeVersion": 1,
+      "position": [
+        600,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "contactDetails",
+        "operation": "get",
+        "id": "={{ $json.participation_address }}",
+        "simplify": false
+      },
+      "id": "62bd71b5-304b-5b31-9a21-0297c4e89de1",
+      "name": "Get contact detail",
+      "type": "n8n-nodes-easyverein.easyVerein",
+      "typeVersion": 1,
+      "position": [
+        900,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ Array.isArray($json.member) ? $json.member.length > 0 : Boolean($json.member) }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "b080a4fb-22e8-5cd8-ad26-1b656e848c8e",
+      "name": "Is a member?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "club@example.com",
+        "toEmail": "={{ $json.primary_email }}",
+        "subject": "={{ $('Enter data').first().json.subject }}",
+        "emailFormat": "text",
+        "text": "=Hello {{ $json.first_name }},\n\nplease fill out this form for our event:\n{{ $('Enter data').first().json.form_link }}\n\nThank you!",
+        "options": {}
+      },
+      "id": "e59c975b-3c70-52c0-bf74-ca367d3f339e",
+      "name": "Send form link",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1500,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "ac21212f-1f2b-5c3a-91f0-ffd95237624e",
+      "name": "Extend here: after the form",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1800,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "97738cc0-5de5-52af-8527-832d9ad849b4",
+      "name": "Extend here: members",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1500,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Enter data\nThe event and the link of your form. Replace both.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "259bc5a5-ce28-53bf-99f6-b3476fdbc73b",
+      "name": "Note: Enter data",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        210,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Registrations\nAll registrations of the event, without companions. A registration references the person as a contact detail.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "a04bff26-c4aa-5eb7-89a2-4a431d6a8668",
+      "name": "Note: Get registrations",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        510,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Contact detail\nName and email of the person. The full record shows whether the person belongs to a member.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "1facbc44-86dc-59a1-a209-f446f389ba29",
+      "name": "Note: Get contact detail",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        810,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Member or not\nTrue for members, false for everyone else. Change the rule here, for example to people of a certain member group.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "5fbb0dd4-2487-5443-9f16-afeb763f1a76",
+      "name": "Note: Is a member?",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1110,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Email\nSends the form link to people who are not members. Change the text.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "8f48faec-df9e-58ed-9702-91a0794dc384",
+      "name": "Note: Send form link",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1410,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Extend here\nWait for the answers (a form webhook), keep a list of who has answered, remind the others, or store the result with the person in easyVerein.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "87870241-3d4f-536e-abb0-10b74daea191",
+      "name": "Note: Extend here: after the form",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1710,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Extend here\nMembers end up here. For example check a member group (Member Group Assignment, Get Many) and send the form to some of them too.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "0df4a4b2-cbbe-5d31-93ed-644f88b19909",
+      "name": "Note: Extend here: members",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1410,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "content": "# An extra form for selected participants of an event\nTakes everyone who registered for an event, finds out who is not a member and sends them a form link, for example an insurance waiver, a consent form or a questionnaire. Members go down the second path.\n\n**Setup**\n1. Create an easyVerein API credential (API key from easyVerein under Settings > API, for an admin group that only has the rights this workflow needs).\n2. Select it in every easyVerein node.\n\n3. Enter the event ID (the number in the address bar of the event) and the link of your form in Enter data.\n4. Select your email credential in Send form link.\n\n**Test**: run the workflow with Execute workflow. It sends real emails to everyone who is not a member, so test with an event that only has your own registrations.\n\nNodes named **Extend here** do nothing. They mark the places where your own logic or another system comes in.",
+        "height": 522,
+        "width": 760,
+        "color": 4
+      },
+      "id": "72abdc2c-8363-5e3c-8475-897814bfe21a",
+      "name": "Note: About this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -792
+      ]
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Enter data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enter data": {
+      "main": [
+        [
+          {
+            "node": "Get registrations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get registrations": {
+      "main": [
+        [
+          {
+            "node": "Get contact detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get contact detail": {
+      "main": [
+        [
+          {
+            "node": "Is a member?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is a member?": {
+      "main": [
+        [
+          {
+            "node": "Extend here: members",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send form link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send form link": {
+      "main": [
+        [
+          {
+            "node": "Extend here: after the form",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}

@@ -58,16 +58,16 @@ Deleted records are not reported. When an application gets accepted you get "Mem
 
 ## Example workflows
 
-The [`examples`](examples) folder has workflows you can import (in n8n: Workflows > Import from File). Each one has a description and notes on its steps, and yellow notes mark where your own logic or another system comes in.
+The [`examples`](examples) folder has workflows you can import (in n8n: Workflows > Import from File). Each one has a description at the top and a note at every step. Nodes named "Extend here" do nothing, they mark where your own logic or another system comes in.
 
 | File | What it does |
 |---|---|
-| [01-external-payment-to-booking](examples/01-external-payment-to-booking.json) | Payments that never touch the bank account (card reader, PayPal, ticket shop) become bookings in easyVerein |
-| [02-access-follows-membership](examples/02-access-follows-membership.json) | New members get access in your other tools, members who left lose it |
-| [03-participant-list-for-helpers](examples/03-participant-list-for-helpers.json) | Registrations for an event go into a spreadsheet or chat that people without easyVerein access can see |
-| [04-member-count-history](examples/04-member-count-history.json) | Saves the member count every month, for dashboards and year-on-year comparisons |
+| [01-application-creates-call-task](examples/01-application-creates-call-task.json) | A new membership application creates the task "Neumitglied anrufen" in easyVerein, with an open end for more setup steps |
+| [02-extra-form-for-event-participants](examples/02-extra-form-for-event-participants.json) | Sends a form link to the participants of an event who are not members |
+| [03-prospects-become-members](examples/03-prospects-become-members.json) | Compares prospects from any source (sheet, CRM) with applications and new members in easyVerein |
+| [04-waiting-list-moves-up](examples/04-waiting-list-moves-up.json) | When a member leaves, the first person on your waiting list for the member's groups is invited |
 
-After importing, select your easyVerein credential in every easyVerein node and replace the yellow placeholder steps with your own systems.
+After importing, select your easyVerein credential in every easyVerein node. The examples work with version 0.1.4 or newer.
 
 ## Support
 

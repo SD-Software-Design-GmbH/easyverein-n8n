@@ -1,0 +1,183 @@
+{
+  "name": "easyVerein: A new membership application creates a call task",
+  "nodes": [
+    {
+      "parameters": {
+        "event": "newApplication",
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 5,
+              "unit": "minutes"
+            }
+          ]
+        }
+      },
+      "id": "cf9cf393-f28f-5fe7-8581-2cebc995d3dc",
+      "name": "New membership application",
+      "type": "n8n-nodes-easyverein.easyVereinTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "contactDetails",
+        "operation": "get",
+        "id": "={{ $json.contact_details }}"
+      },
+      "id": "fd43b323-e1e0-5121-8f4c-04749b0d4dad",
+      "name": "Get contact detail",
+      "type": "n8n-nodes-easyverein.easyVerein",
+      "typeVersion": 1,
+      "position": [
+        300,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "custom",
+        "customMethod": "POST",
+        "customPath": "task",
+        "customBody": "={{ JSON.stringify({ name: 'Neumitglied anrufen: ' + $json.first_name + ' ' + $json.family_name, description: 'Telefon: ' + ($json.mobile_phone || $json.private_phone || '-') + '\\nE-Mail: ' + ($json.primary_email || '-'), due: $now.plus({ days: 3 }).toISO() }) }}"
+      },
+      "id": "733a7b20-8661-5edc-92b0-f8107b696149",
+      "name": "Create call task",
+      "type": "n8n-nodes-easyverein.easyVerein",
+      "typeVersion": 1,
+      "position": [
+        600,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a01944bb-bd66-54f0-a21e-bb9612be6d7b",
+      "name": "Extend here: set up the new member",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        600,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Trigger\nChecks easyVerein every 5 minutes. The first check after activating only sets the starting point.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "7efdbd2e-745c-5445-87ea-71ea9b3527de",
+      "name": "Note: New membership application",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -90,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Contact detail\nA member only references its contact detail as an API URL. The ID field takes that URL as it is.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "ea2e4a4d-b65b-5664-8b7e-2513f88736e8",
+      "name": "Note: Get contact detail",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        210,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Task\nCreates the task in easyVerein. To assign someone, add `members` with the member ID to the body. Change the text and the due date as you like.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "d948f85d-e049-534d-9650-122cf97fd9ba",
+      "name": "Note: Create call task",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        510,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Extend here\nStart more here: add the person to your systems, maintain lists, inform the department head, send a welcome package.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "8eb0e15f-192f-5266-a4a3-d2bdfb4dddbc",
+      "name": "Note: Extend here: set up the new member",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        510,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "content": "# A new membership application creates a call task\nEvery new membership application creates the task \"Neumitglied anrufen\" in easyVerein, with phone number and email in the description and a due date in three days. The second path is an open end for everything else you want to start for a new applicant.\n\n**Setup**\n1. Create an easyVerein API credential (API key from easyVerein under Settings > API, for an admin group that only has the rights this workflow needs).\n2. Select it in every easyVerein node.\n\n**Test**: open the trigger and click Fetch Test Event, then run the next steps. This creates a real task.\n\nNodes named **Extend here** do nothing. They mark the places where your own logic or another system comes in.",
+        "height": 434,
+        "width": 760,
+        "color": 4
+      },
+      "id": "85d92ffb-300c-54d9-aab7-6e0779006969",
+      "name": "Note: About this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -90,
+        -704
+      ]
+    }
+  ],
+  "connections": {
+    "New membership application": {
+      "main": [
+        [
+          {
+            "node": "Get contact detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get contact detail": {
+      "main": [
+        [
+          {
+            "node": "Create call task",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Extend here: set up the new member",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}

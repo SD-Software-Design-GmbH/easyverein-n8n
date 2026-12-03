@@ -1,0 +1,366 @@
+{
+  "name": "easyVerein: The waiting list moves up when someone leaves",
+  "nodes": [
+    {
+      "parameters": {
+        "event": "memberUpdated",
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 5,
+              "unit": "minutes"
+            }
+          ]
+        }
+      },
+      "id": "032fcc59-3527-5e6e-aa31-3a9425c1dd26",
+      "name": "Member updated",
+      "type": "n8n-nodes-easyverein.easyVereinTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.resignation_date === $now.toFormat('yyyy-MM-dd') }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "2ea4c2b0-37c3-5f59-b8df-c24b1bf00554",
+      "name": "Has the member left today?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        300,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "dedupeValue": "={{ $json.id }}",
+        "options": {}
+      },
+      "id": "610828c2-8c19-502c-8128-990d9e191e8b",
+      "name": "Only once per member",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        600,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "memberGroupAssignment",
+        "operation": "getAll",
+        "returnAll": true,
+        "filters": {
+          "user_object": "={{ $json.id }}",
+          "show_active_groups": true
+        },
+        "fields": "member_group"
+      },
+      "id": "80cfe0cc-de70-5de8-9f8d-e578062d5210",
+      "name": "Get member groups",
+      "type": "n8n-nodes-easyverein.easyVerein",
+      "typeVersion": 1,
+      "position": [
+        900,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Stand-in for your waiting list. Replace this node with Google Sheets, Notion, Airtable or anything else.\n// group_id is the ID of the member group the person waits for.\nreturn [\n  { json: { email: 'nathan@example.com', name: 'Nathan Smith', group_id: '12', position: 1, status: 'waiting' } },\n  { json: { email: 'jane@example.com', name: 'Jane Doe', group_id: '12', position: 2, status: 'waiting' } },\n];"
+      },
+      "id": "32481d23-ce3a-57a3-a617-14f16f7d2184",
+      "name": "Example waiting list",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const idOf = (url) => String(url ?? '').split('/').filter(Boolean).pop();\nconst freedGroups = new Set($('Get member groups').all().map(({ json }) => idOf(json.member_group)));\n\nconst next = [];\nfor (const group of freedGroups) {\n  const waiting = $input.all()\n    .map(({ json }) => json)\n    .filter((entry) => String(entry.group_id) === group && entry.status === 'waiting')\n    .sort((a, b) => a.position - b.position);\n  if (waiting.length) next.push({ json: { ...waiting[0], freed_group: group } });\n}\nreturn next;"
+      },
+      "id": "b7c30711-d429-54a9-8bec-d8d2a4cef3aa",
+      "name": "Pick next in line",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1500,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "club@example.com",
+        "toEmail": "={{ $json.email }}",
+        "subject": "A place is free",
+        "emailFormat": "text",
+        "text": "=Hello {{ $json.name }},\n\na place has become free and you are next on our waiting list. Please let us know if you would like to take it.\n\nYour club",
+        "options": {}
+      },
+      "id": "2a51382f-58bd-5467-aa53-31c649b6a041",
+      "name": "Invite",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1800,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "e51f9265-28ed-5b58-974b-1b53b307a048",
+      "name": "Extend here: update your list",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Trigger\nStarts whenever a member changes.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "4f03e969-9bbe-5d48-9086-8da73c324446",
+      "name": "Note: Member updated",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -90,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Condition\nLets only members through whose leaving date is today. Members in their notice period do not free a place yet.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "bb1261bf-7fed-57b2-b812-76c1647f790d",
+      "name": "Note: Has the member left today?",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        210,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Only once\nA leaver changes more than once. This makes sure each member is handled one time.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "3eb72e8f-5af1-5a60-9897-2c1909896502",
+      "name": "Note: Only once per member",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        510,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Groups\nThe groups the member was in. Each of them has a free place now.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "afd46d32-f32f-5938-9dcb-0c9fd078097f",
+      "name": "Note: Get member groups",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        810,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Your list\nStand-in for your waiting list. Replace it with the node of your system.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "7cb67c53-a1f9-5147-adf0-90e35a58e90f",
+      "name": "Note: Example waiting list",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1110,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Next in line\nFor every freed group, the first entry that is still waiting.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "c0ba7ce1-44b3-566b-bbd3-682019acf59b",
+      "name": "Note: Pick next in line",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1410,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Invitation\nSends the invitation. Change the text, add a link to your application form.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "efd504af-7848-5855-b77c-32bc0f937127",
+      "name": "Note: Invite",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1710,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Extend here\nMark the person as invited in your list, tell the department head, set a deadline for the answer.",
+        "height": 190,
+        "width": 280,
+        "color": 4
+      },
+      "id": "de3cd302-0e02-5b62-a071-3a8bae90f5db",
+      "name": "Note: Extend here: update your list",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2010,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "# The waiting list moves up when someone leaves\nWhen a member leaves, the first person on your waiting list for the groups of the leaver is invited. For clubs with limited places: tennis courts, rowing boats, courses, a youth team.\n\n**Setup**\n1. Create an easyVerein API credential (API key from easyVerein under Settings > API, for an admin group that only has the rights this workflow needs).\n2. Select it in every easyVerein node.\n\n3. Replace Example waiting list with your own list. Each entry needs `email`, `name`, `group_id` (the ID of the member group), `position` and `status`.\n4. Select your email credential and write your invitation in Invite.\n\n**Test**: click Fetch Test Event in the trigger. A member who has not left stops at the condition, nobody is invited. The workflow remembers every member it handled, so a leaver is only handled once.\n\nNodes named **Extend here** do nothing. They mark the places where your own logic or another system comes in.",
+        "height": 500,
+        "width": 760,
+        "color": 4
+      },
+      "id": "39ad87ae-a697-5d47-8127-fc591548019b",
+      "name": "Note: About this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -90,
+        -770
+      ]
+    }
+  ],
+  "connections": {
+    "Member updated": {
+      "main": [
+        [
+          {
+            "node": "Has the member left today?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has the member left today?": {
+      "main": [
+        [
+          {
+            "node": "Only once per member",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only once per member": {
+      "main": [
+        [
+          {
+            "node": "Get member groups",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get member groups": {
+      "main": [
+        [
+          {
+            "node": "Example waiting list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Example waiting list": {
+      "main": [
+        [
+          {
+            "node": "Pick next in line",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick next in line": {
+      "main": [
+        [
+          {
+            "node": "Invite",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invite": {
+      "main": [
+        [
+          {
+            "node": "Extend here: update your list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}
