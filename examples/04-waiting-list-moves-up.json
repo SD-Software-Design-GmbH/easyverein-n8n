@@ -3,21 +3,19 @@
   "nodes": [
     {
       "parameters": {
-        "event": "memberUpdated",
-        "pollTimes": {
-          "item": [
+        "rule": {
+          "interval": [
             {
-              "mode": "everyX",
-              "value": 5,
-              "unit": "minutes"
+              "field": "days",
+              "triggerAtHour": 6
             }
           ]
         }
       },
-      "id": "032fcc59-3527-5e6e-aa31-3a9425c1dd26",
-      "name": "Member updated",
-      "type": "n8n-nodes-easyverein.easyVereinTrigger",
-      "typeVersion": 1,
+      "id": "95035711-653e-594e-8df8-80b33ba731b4",
+      "name": "Every morning",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
       "position": [
         0,
         0
@@ -25,18 +23,27 @@
     },
     {
       "parameters": {
-        "conditions": {
-          "boolean": [
+        "resource": "member",
+        "operation": "getAll",
+        "returnAll": true,
+        "filters": {},
+        "additionalFilters": {
+          "filter": [
             {
-              "value1": "={{ $json.resignation_date === $now.toFormat('yyyy-MM-dd') }}",
-              "value2": true
+              "name": "resignation_date__gte",
+              "value": "={{ $now.minus({ days: 7 }).toFormat('yyyy-MM-dd') }}"
+            },
+            {
+              "name": "resignation_date__lte",
+              "value": "={{ $now.toFormat('yyyy-MM-dd') }}"
             }
           ]
-        }
+        },
+        "fields": "id,resignation_date"
       },
-      "id": "2ea4c2b0-37c3-5f59-b8df-c24b1bf00554",
-      "name": "Has the member left today?",
-      "type": "n8n-nodes-base.if",
+      "id": "49f490a1-9734-5506-8253-1b1a9a1ed5b8",
+      "name": "Left in the last 7 days",
+      "type": "n8n-nodes-easyverein.easyVerein",
       "typeVersion": 1,
       "position": [
         300,
@@ -46,11 +53,11 @@
     {
       "parameters": {
         "operation": "removeItemsSeenInPreviousExecutions",
-        "dedupeValue": "={{ $json.id }}",
+        "dedupeValue": "={{ $json.id }}@{{ $json.resignation_date }}",
         "options": {}
       },
-      "id": "610828c2-8c19-502c-8128-990d9e191e8b",
-      "name": "Only once per member",
+      "id": "508010ad-927c-547d-a13c-f848cfcee144",
+      "name": "Only once per leaver",
       "type": "n8n-nodes-base.removeDuplicates",
       "typeVersion": 2,
       "position": [
@@ -64,10 +71,9 @@
         "operation": "getAll",
         "returnAll": true,
         "filters": {
-          "user_object": "={{ $json.id }}",
-          "show_active_groups": true
+          "user_object": "={{ $json.id }}"
         },
-        "fields": "member_group"
+        "fields": "user_object,member_group,start,end"
       },
       "id": "80cfe0cc-de70-5de8-9f8d-e578062d5210",
       "name": "Get member groups",
@@ -94,7 +100,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const idOf = (url) => String(url ?? '').split('/').filter(Boolean).pop();\nconst freedGroups = new Set($('Get member groups').all().map(({ json }) => idOf(json.member_group)));\n\nconst next = [];\nfor (const group of freedGroups) {\n  const waiting = $input.all()\n    .map(({ json }) => json)\n    .filter((entry) => String(entry.group_id) === group && entry.status === 'waiting')\n    .sort((a, b) => a.position - b.position);\n  if (waiting.length) next.push({ json: { ...waiting[0], freed_group: group } });\n}\nreturn next;"
+        "jsCode": "const idOf = (value) => String(value ?? '').split('/').filter(Boolean).pop();\nconst day = (value) => String(value ?? '').slice(0, 10);\nconst leftOn = new Map(\n  $('Only once per leaver').all().map(({ json }) => [String(json.id), day(json.resignation_date)]),\n);\n\nconst freed = new Map();\nfor (const { json } of $('Get member groups').all()) {\n  const member = idOf(json.user_object);\n  const date = leftOn.get(member);\n  if (!date) continue;\n  const activeThen = (!json.start || day(json.start) <= date) && (!json.end || day(json.end) >= date);\n  if (!activeThen) continue;\n  const group = idOf(json.member_group);\n  freed.set(group, (freed.get(group) ?? new Set()).add(member));\n}\n\nconst next = [];\nfor (const [group, leavers] of freed) {\n  const waiting = $input.all()\n    .map(({ json }) => json)\n    .filter((entry) => String(entry.group_id) === group && entry.status === 'waiting')\n    .sort((a, b) => a.position - b.position);\n  for (const entry of waiting.slice(0, leavers.size)) next.push({ json: { ...entry, freed_group: group } });\n}\nreturn next;"
       },
       "id": "b7c30711-d429-54a9-8bec-d8d2a4cef3aa",
       "name": "Pick next in line",
@@ -136,72 +142,72 @@
     },
     {
       "parameters": {
-        "content": "## Trigger\nStarts whenever a member changes.",
-        "height": 190,
+        "content": "## Trigger\nRuns every morning at 6. Leaving is a date, not a change: on the leaving day nothing changes in easyVerein, so the workflow looks for leaving dates instead of waiting for a change.",
+        "height": 230,
         "width": 280,
         "color": 4
       },
-      "id": "4f03e969-9bbe-5d48-9086-8da73c324446",
-      "name": "Note: Member updated",
+      "id": "368d7f5e-d362-5800-9b5b-9250ca39372c",
+      "name": "Note: Every morning",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
         -90,
-        -210
+        -250
       ]
     },
     {
       "parameters": {
-        "content": "## Condition\nLets only members through whose leaving date is today. Members in their notice period do not free a place yet.",
-        "height": 190,
+        "content": "## Leavers\nMembers whose leaving date lies in the last 7 days up to today. The 7 days catch up on days the workflow did not run and on leaving dates entered late.",
+        "height": 230,
         "width": 280,
         "color": 4
       },
-      "id": "bb1261bf-7fed-57b2-b812-76c1647f790d",
-      "name": "Note: Has the member left today?",
+      "id": "704b1648-f2fb-59b3-9570-a14112e48f86",
+      "name": "Note: Left in the last 7 days",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
         210,
-        -210
+        -250
       ]
     },
     {
       "parameters": {
-        "content": "## Only once\nA leaver changes more than once. This makes sure each member is handled one time.",
-        "height": 190,
+        "content": "## Only once\nThe next runs see the same leaver again. This makes sure each leaving date is handled one time. If a later step fails (for example the email), the leaver still counts as handled: check the execution and send the invitation yourself.",
+        "height": 230,
         "width": 280,
         "color": 4
       },
-      "id": "3eb72e8f-5af1-5a60-9897-2c1909896502",
-      "name": "Note: Only once per member",
+      "id": "9b03ea12-a951-5a40-a0fd-048e2821dd64",
+      "name": "Note: Only once per leaver",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
         510,
-        -210
+        -250
       ]
     },
     {
       "parameters": {
-        "content": "## Groups\nThe groups the member was in. Each of them has a free place now.",
-        "height": 190,
+        "content": "## Groups\nAll group assignments of the leaver, also those that ended on the leaving day. Pick next in line keeps the ones that were active on that day.",
+        "height": 230,
         "width": 280,
         "color": 4
       },
-      "id": "afd46d32-f32f-5938-9dcb-0c9fd078097f",
+      "id": "9050d23b-c025-59cd-9352-e0b3b2835e55",
       "name": "Note: Get member groups",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
         810,
-        -210
+        -250
       ]
     },
     {
       "parameters": {
         "content": "## Your list\nStand-in for your waiting list. Replace it with the node of your system.",
-        "height": 190,
+        "height": 230,
         "width": 280,
         "color": 4
       },
@@ -211,13 +217,13 @@
       "typeVersion": 1,
       "position": [
         1110,
-        -210
+        -250
       ]
     },
     {
       "parameters": {
-        "content": "## Next in line\nFor every freed group, the first entry that is still waiting.",
-        "height": 190,
+        "content": "## Next in line\nFor every freed place, the next entry that is still waiting. Two leavers in the same group free two places.",
+        "height": 230,
         "width": 280,
         "color": 4
       },
@@ -227,13 +233,13 @@
       "typeVersion": 1,
       "position": [
         1410,
-        -210
+        -250
       ]
     },
     {
       "parameters": {
         "content": "## Invitation\nSends the invitation. Change the text, add a link to your application form.",
-        "height": 190,
+        "height": 230,
         "width": 280,
         "color": 4
       },
@@ -243,13 +249,13 @@
       "typeVersion": 1,
       "position": [
         1710,
-        -210
+        -250
       ]
     },
     {
       "parameters": {
         "content": "## Extend here\nMark the person as invited in your list, tell the department head, set a deadline for the answer.",
-        "height": 190,
+        "height": 230,
         "width": 280,
         "color": 4
       },
@@ -259,12 +265,12 @@
       "typeVersion": 1,
       "position": [
         2010,
-        -210
+        -250
       ]
     },
     {
       "parameters": {
-        "content": "# The waiting list moves up when someone leaves\nWhen a member leaves, the first person on your waiting list for the groups of the leaver is invited. For clubs with limited places: tennis courts, rowing boats, courses, a youth team.\n\n**Setup**\n1. Create an easyVerein API credential (API key from easyVerein under Settings > API, for an admin group that only has the rights this workflow needs).\n2. Select it in every easyVerein node.\n\n3. Replace Example waiting list with your own list. Each entry needs `email`, `name`, `group_id` (the ID of the member group), `position` and `status`.\n4. Select your email credential and write your invitation in Invite.\n\n**Test**: click Fetch Test Event in the trigger. A member who has not left stops at the condition, nobody is invited. The workflow remembers every member it handled, so a leaver is only handled once.\n\nNodes named **Extend here** do nothing. They mark the places where your own logic or another system comes in.",
+        "content": "# The waiting list moves up when someone leaves\nOn the day a member leaves, the next person on your waiting list for each of the leaver's groups is invited. For clubs with limited places: tennis courts, rowing boats, courses, a youth team.\n\n**Setup**\n1. Create an easyVerein API credential (API key from easyVerein under Settings > API, for an admin group that only has the rights this workflow needs).\n2. Select it in every easyVerein node.\n\n3. Replace Example waiting list with your own list. Each entry needs `email`, `name`, `group_id` (the ID of the member group), `position` and `status`.\n4. Select your email credential and write your invitation in Invite.\n\n**Test**: click Execute workflow. Without a member whose leaving date lies in the last 7 days, the workflow stops after Left in the last 7 days and nobody is invited. The workflow remembers every leaving date it handled, so a leaver is only handled once.\n\nNodes named **Extend here** do nothing. They mark the places where your own logic or another system comes in.",
         "height": 500,
         "width": 760,
         "color": 4
@@ -280,29 +286,29 @@
     }
   ],
   "connections": {
-    "Member updated": {
+    "Every morning": {
       "main": [
         [
           {
-            "node": "Has the member left today?",
+            "node": "Left in the last 7 days",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Has the member left today?": {
+    "Left in the last 7 days": {
       "main": [
         [
           {
-            "node": "Only once per member",
+            "node": "Only once per leaver",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Only once per member": {
+    "Only once per leaver": {
       "main": [
         [
           {
@@ -360,7 +366,8 @@
   },
   "active": false,
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "timezone": "Europe/Berlin"
   },
   "tags": []
 }
