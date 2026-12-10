@@ -65,7 +65,7 @@ The [`examples`](examples) folder has workflows you can import (in n8n: Workflow
 | [01-application-creates-call-task](examples/01-application-creates-call-task.json) | A new membership application creates the task "Neumitglied anrufen" in easyVerein, with an open end for more setup steps |
 | [02-extra-form-for-event-participants](examples/02-extra-form-for-event-participants.json) | Sends a form link to the participants of an event who are not members |
 | [03-prospects-become-members](examples/03-prospects-become-members.json) | Compares prospects from any source (sheet, CRM) with applications and new members in easyVerein |
-| [04-waiting-list-moves-up](examples/04-waiting-list-moves-up.json) | When a member leaves, the first person on your waiting list for the member's groups is invited |
+| [04-waiting-list-moves-up](examples/04-waiting-list-moves-up.json) | On the day a member leaves, the waiting list of each of the member's groups moves up: one invitation per freed place |
 
 After importing, select your easyVerein credential in every easyVerein node. The examples work with version 0.1.4 or newer.
 
