@@ -78,6 +78,10 @@ export const RESOURCE_FILTERS: Record<string, FilterSpec[]> = {
 		},
 		flag('is_company', 'Is Company', 'Whether to return companies'),
 	],
+	memberGroup: [
+		search,
+		{ param: 'name', label: 'Name', kind: 'string', help: 'Exact name of the group' },
+	],
 	memberGroupAssignment: [
 		id('user_object', 'Member ID', 'member'),
 		id('member_group', 'Member Group ID', 'member group'),
@@ -86,6 +90,40 @@ export const RESOURCE_FILTERS: Record<string, FilterSpec[]> = {
 			'Active Only',
 			'Whether to return only assignments that are active today',
 		),
+	],
+	customField: [
+		search,
+		{ param: 'name', label: 'Name', kind: 'string', help: 'Exact name of the custom field' },
+		{
+			param: 'kind',
+			label: 'Kind',
+			kind: 'string',
+			help: "What the field belongs to: 'e' members, 'j' contact details, 'h' events, 'i' inventory",
+			example: 'e.g. e',
+		},
+	],
+	memberCustomField: [
+		id('user_object', 'Member ID', 'member'),
+		id('custom_field', 'Custom Field ID', 'custom field'),
+		{
+			param: 'custom_field__name',
+			label: 'Custom Field Name',
+			kind: 'string',
+			help: 'Exact name of the custom field',
+		},
+	],
+	task: [
+		search,
+		{ param: 'name', label: 'Name', kind: 'string', help: 'Exact name of the task' },
+		{
+			param: 'state',
+			label: 'State',
+			kind: 'string',
+			help: 'State of the task',
+			example: 'e.g. offen',
+		},
+		date('due__gte', 'Due On or After'),
+		date('due__lte', 'Due On or Before'),
 	],
 	event: [
 		search,

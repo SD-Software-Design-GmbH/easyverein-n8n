@@ -46,10 +46,15 @@ export function safeApiPath(path: string): string | undefined {
 }
 
 /** The ID of a record, given as ID or as the API URL of the record (e.g. a related field). */
-export function idFromValue(value: string): string {
-	const trimmed = value.trim();
+export function idFromValue(value: string | number): string {
+	const trimmed = String(value).trim();
 	if (!trimmed.includes('/')) return trimmed;
 	return trimmed.split(/[?#]/)[0].split('/').filter(Boolean).pop() ?? trimmed;
+}
+
+export function referenceId(value: string | number): string | number {
+	const id = idFromValue(value);
+	return /^\d+$/.test(id) ? Number(id) : id;
 }
 
 /** The `query` parameter that makes the API return only the given fields. */

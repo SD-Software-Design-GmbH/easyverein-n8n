@@ -22,16 +22,26 @@ In rare cases two executions try to renew at the same time and one of them fails
 
 | Resource | Operations |
 |---|---|
-| Member | Get Many, Get, Create, Update |
+| Member | Get Many, Get, Create, Update, Accept Application |
 | Contact Detail | Get Many, Get, Create, Update |
-| Member Group Assignment | Get Many, Create, Delete |
+| Member Group | Get Many, Get |
+| Member Group Assignment | Get Many, Create, Update, Delete, Remove Member From Group |
+| Custom Field | Get Many |
+| Member Custom Field | Get Many, Set |
 | Event | Get Many, Get |
-| Participation | Get Many |
+| Participation | Get Many, Create |
 | Invoice | Get Many, Get, Create |
 | Booking | Get Many, Create |
+| Task | Get Many, Create |
 | Custom API Call | GET, POST, PATCH, DELETE on any path below `/api/v3.0/` |
 
-Required fields on create have their own inputs: member (contact detail ID, email/username), contact detail (first and family name), group assignment (member and group ID), booking (receiver, date, amount) and invoice (receiver or contact detail, items). Everything else goes into the JSON field, using the field names from the API docs.
+Required fields on create have their own inputs: member (contact detail ID, email/username), contact detail (first and family name), group assignment (member and group ID), participation (event and contact detail ID), task (name), booking (receiver, date, amount) and invoice (receiver or contact detail, items). Everything else goes into the JSON field, using the field names from the API docs.
+
+A few operations in detail:
+
+- *Accept Application* accepts a membership application like the button in the member profile. easyVerein assigns the membership number.
+- *Remove Member From Group* takes the member and the group, not the assignment. A member is in a group at most once, so it deletes that assignment, or does nothing if there is none (`deleted: false`). To keep the history, set an end date with *Update* instead.
+- *Set* on Member Custom Field changes the member's value of that field, or creates it if the member has none. Dates go in as `YYYY-MM-DD`.
 
 An invoice is created together with its items, the total price is the sum of the items. It stays a draft unless you switch off "Draft".
 
@@ -47,14 +57,22 @@ easyVerein allows 100 requests per minute. If you hit the limit the node waits a
 
 The easyVerein Trigger polls for:
 
-- new members
-- updated members
-- new membership applications
-- new event registrations
+| Event | Fires when |
+|---|---|
+| New Member | a member is created directly, without an application |
+| Member Updated | a field of the member changes |
+| New Membership Application | an application comes in |
+| Membership Application Accepted | an application is accepted |
+| Resignation Entered | a leaving date is entered or changed, once per member and date |
+| Member Left | a member's leaving date is reached |
+| New Event Registration | someone registers for an event |
+| Record Updated | a contact detail, event, invoice, booking, custom field value, group assignment or participation is created or changed |
 
 It starts reporting after the workflow is activated, the first poll only sets the starting point. Records that show up a few minutes late (imports for example) are still picked up, duplicates are filtered out.
 
-Deleted records are not reported. When an application gets accepted you get "Member Updated", not "New Member". Bulk changes to thousands of members make the next poll slow.
+*Membership Application Accepted* and *Member Left* work with dates, not times, so a daily poll is enough. *Member Left* reports leaving dates up to seven days back, in case someone enters a leaving date after the fact. *Resignation Entered* reports each leaving date of a member once, also if it is withdrawn and entered again later.
+
+Deleted records are not reported. Changes to a member's contact details or groups don't change the member itself, so they don't fire *Member Updated*; use *Record Updated* for those. After an address change easyVerein updates the contact detail once more a moment later, so *Record Updated* can report it twice. Bulk changes to thousands of records make the next poll slow.
 
 ## Example workflows
 

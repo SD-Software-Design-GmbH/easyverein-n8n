@@ -6,8 +6,15 @@ import {
 	type IPollFunctions,
 } from 'n8n-workflow';
 
-import { apiRequestAllItems } from '../EasyVerein/GenericFunctions';
-import { EVENTS, fetchSince, initialPollState, type PollState } from './pollEvents';
+import {
+	EVENTS,
+	UPDATABLE_RESOURCES,
+	eventSpec,
+	fetchSince,
+	initialPollState,
+	latestItem,
+	type PollState,
+} from './pollEvents';
 
 export class EasyVereinTrigger implements INodeType {
 	description: INodeTypeDescription = {
@@ -28,8 +35,22 @@ export class EasyVereinTrigger implements INodeType {
 				displayName: 'Event',
 				name: 'event',
 				type: 'options',
-				options: Object.entries(EVENTS).map(([value, { name }]) => ({ name, value })),
+				options: Object.entries(EVENTS).map(([value, { name, description }]) => ({
+					name,
+					value,
+					description,
+				})),
 				default: 'newMember',
+			},
+			{
+				displayName: 'Resource',
+				name: 'resource',
+				type: 'options',
+				noDataExpression: true,
+				options: Object.entries(UPDATABLE_RESOURCES).map(([value, name]) => ({ name, value })),
+				default: 'contact-details',
+				description: 'Which kind of record to watch. For members use Member Updated.',
+				displayOptions: { show: { event: ['recordUpdated'] } },
 			},
 		],
 	};
@@ -39,17 +60,11 @@ export class EasyVereinTrigger implements INodeType {
 		const state = this.getWorkflowStaticData('node') as PollState;
 
 		if (this.getMode() === 'manual') {
-			const { path, field, qs } = EVENTS[event];
-			const latest = await apiRequestAllItems.call(
-				this,
-				path,
-				{ ...qs, ordering: `-${field},-id` },
-				1,
-			);
-			return latest.length ? [this.helpers.returnJsonArray(latest)] : null;
+			const latest = await latestItem.call(this, event);
+			return latest ? [this.helpers.returnJsonArray([latest])] : null;
 		}
 
-		if (!state.cursor || state.event !== event) {
+		if (!state.cursor || state.event !== eventSpec.call(this, event).key) {
 			// Only report events from now on, never the existing history.
 			Object.assign(state, await initialPollState.call(this, event));
 			return null;

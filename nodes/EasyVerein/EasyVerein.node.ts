@@ -19,12 +19,21 @@ import {
 	filtersToQuery,
 	idFromValue,
 	pickFields,
+	referenceId,
 	safeApiPath,
 	type FilterCollection,
 } from './GenericFunctions';
 import { filterProperty, filtersFromParameter } from './filters';
 
-type Operation = 'getAll' | 'get' | 'create' | 'update' | 'delete';
+type Operation =
+	| 'getAll'
+	| 'get'
+	| 'create'
+	| 'update'
+	| 'delete'
+	| 'acceptApplication'
+	| 'removeMemberFromGroup'
+	| 'set';
 
 const OPERATION_LABELS: Record<Operation, string> = {
 	getAll: 'Get Many',
@@ -32,6 +41,9 @@ const OPERATION_LABELS: Record<Operation, string> = {
 	create: 'Create',
 	update: 'Update',
 	delete: 'Delete',
+	acceptApplication: 'Accept Application',
+	removeMemberFromGroup: 'Remove Member From Group',
+	set: 'Set',
 };
 
 // `simpleFields`: the at most 10 fields the 'Simplify' option returns, most useful first.
@@ -49,7 +61,7 @@ const RESOURCES: Record<
 		name: 'Member',
 		plural: 'members',
 		endpoint: 'member',
-		operations: ['getAll', 'get', 'create', 'update'],
+		operations: ['getAll', 'get', 'create', 'update', 'acceptApplication'],
 		simpleFields: [
 			'id',
 			'membership_number',
@@ -81,12 +93,51 @@ const RESOURCES: Record<
 			'country',
 		],
 	},
+	memberGroup: {
+		name: 'Member Group',
+		plural: 'member groups',
+		endpoint: 'member-group',
+		operations: ['getAll', 'get'],
+		simpleFields: ['id', 'name', 'short', 'color', 'payment_amount', 'order_sequence'],
+	},
 	memberGroupAssignment: {
 		name: 'Member Group Assignment',
 		plural: 'member group assignments',
 		endpoint: 'member-group-assignment',
-		operations: ['getAll', 'create', 'delete'],
+		operations: ['getAll', 'create', 'update', 'delete', 'removeMemberFromGroup'],
 		simpleFields: [],
+	},
+	customField: {
+		name: 'Custom Field',
+		plural: 'custom fields',
+		endpoint: 'custom-field',
+		operations: ['getAll'],
+		simpleFields: ['id', 'name', 'kind', 'settings_type', 'select_options', 'description'],
+	},
+	memberCustomField: {
+		name: 'Member Custom Field',
+		plural: 'member custom field values',
+		endpoint: 'member-custom-field-assignment',
+		operations: ['getAll', 'set'],
+		simpleFields: ['id', 'user_object', 'custom_field', 'value', 'selected_options', 'updated_at'],
+	},
+	task: {
+		name: 'Task',
+		plural: 'tasks',
+		endpoint: 'task',
+		operations: ['getAll', 'create'],
+		simpleFields: [
+			'id',
+			'name',
+			'description',
+			'due',
+			'state',
+			'members',
+			'assigned_member_groups',
+			'public',
+			'created_at',
+			'updated_at',
+		],
 	},
 	event: {
 		name: 'Event',
@@ -110,7 +161,7 @@ const RESOURCES: Record<
 		name: 'Participation',
 		plural: 'participations',
 		endpoint: 'participation',
-		operations: ['getAll'],
+		operations: ['getAll', 'create'],
 		simpleFields: [
 			'id',
 			'participation_event',
@@ -166,6 +217,8 @@ const CREATE_FIELDS: Record<string, Record<string, string>> = {
 	member: { contactDetailId: 'contact_details', emailOrUserName: 'email_or_user_name' },
 	contactDetails: { firstName: 'first_name', familyName: 'family_name' },
 	memberGroupAssignment: { memberId: 'user_object', memberGroupId: 'member_group' },
+	participation: { eventId: 'participation_event', contactDetailId: 'participation_address' },
+	task: { taskName: 'name' },
 	booking: { receiver: 'receiver', date: 'date', amount: 'amount' },
 	invoice: {
 		receiver: 'receiver',
@@ -176,7 +229,14 @@ const CREATE_FIELDS: Record<string, Record<string, string>> = {
 };
 
 // References the API expects as numeric IDs.
-const ID_FIELDS = new Set(['contact_details', 'user_object', 'member_group', 'related_address']);
+const ID_FIELDS = new Set([
+	'contact_details',
+	'user_object',
+	'member_group',
+	'related_address',
+	'participation_event',
+	'participation_address',
+]);
 
 const OPERATION_DESCRIPTIONS: Record<Operation, (name: string, plural: string) => string> = {
 	getAll: (_name, plural) => `Retrieve a list of ${plural}`,
@@ -184,6 +244,16 @@ const OPERATION_DESCRIPTIONS: Record<Operation, (name: string, plural: string) =
 	create: (name) => `Create a new ${name}`,
 	update: (name) => `Update a ${name}`,
 	delete: (name) => `Delete a ${name}`,
+	acceptApplication: () => 'Accept a membership application, as in the member profile',
+	removeMemberFromGroup: () =>
+		'Remove a member from a group by member and group. Does nothing if the member is not in it.',
+	set: () => "Set a member's value of a custom field, creating or changing it",
+};
+
+const OPERATION_ACTIONS: Partial<Record<Operation, string>> = {
+	acceptApplication: 'Accept a membership application',
+	removeMemberFromGroup: 'Remove a member from a group',
+	set: 'Set a custom field of a member',
 };
 
 const SIMPLIFIABLE = Object.keys(RESOURCES).filter(
@@ -243,9 +313,10 @@ const operationProperties: INodeProperties[] = Object.entries(RESOURCES).map(
 			value: operation,
 			description: OPERATION_DESCRIPTIONS[operation](name.toLowerCase(), plural),
 			action:
-				operation === 'getAll'
+				OPERATION_ACTIONS[operation] ??
+				(operation === 'getAll'
 					? `Get many ${plural}`
-					: `${OPERATION_LABELS[operation]} ${name.toLowerCase()}`,
+					: `${OPERATION_LABELS[operation]} ${name.toLowerCase()}`),
 		})),
 		default: 'getAll',
 	}),
@@ -261,11 +332,15 @@ const PROPERTIES: INodeProperties[] = [
 			{ name: 'Booking', value: 'booking' },
 			{ name: 'Contact Detail', value: 'contactDetails' },
 			{ name: 'Custom API Call', value: 'custom' },
+			{ name: 'Custom Field', value: 'customField' },
 			{ name: 'Event', value: 'event' },
 			{ name: 'Invoice', value: 'invoice' },
 			{ name: 'Member', value: 'member' },
+			{ name: 'Member Custom Field', value: 'memberCustomField' },
+			{ name: 'Member Group', value: 'memberGroup' },
 			{ name: 'Member Group Assignment', value: 'memberGroupAssignment' },
 			{ name: 'Participation', value: 'participation' },
+			{ name: 'Task', value: 'task' },
 		],
 		default: 'member',
 	},
@@ -279,7 +354,10 @@ const PROPERTIES: INodeProperties[] = [
 		placeholder: 'e.g. 123',
 		description: 'ID of the record, or its API URL as returned in related fields',
 		displayOptions: {
-			show: { resource: Object.keys(RESOURCES), operation: ['get', 'update', 'delete'] },
+			show: {
+				resource: Object.keys(RESOURCES),
+				operation: ['get', 'update', 'delete', 'acceptApplication'],
+			},
 		},
 	},
 	{
@@ -307,7 +385,12 @@ const PROPERTIES: INodeProperties[] = [
 		required: true,
 		default: '',
 		description: 'ID of the member, or its API URL',
-		displayOptions: { show: { resource: ['memberGroupAssignment'], operation: ['create'] } },
+		displayOptions: {
+			show: {
+				resource: ['memberGroupAssignment', 'memberCustomField'],
+				operation: ['create', 'removeMemberFromGroup', 'set'],
+			},
+		},
 	},
 	{
 		displayName: 'Member Group ID',
@@ -316,7 +399,54 @@ const PROPERTIES: INodeProperties[] = [
 		required: true,
 		default: '',
 		description: 'ID of the member group, or its API URL',
-		displayOptions: { show: { resource: ['memberGroupAssignment'], operation: ['create'] } },
+		displayOptions: {
+			show: { resource: ['memberGroupAssignment'], operation: ['create', 'removeMemberFromGroup'] },
+		},
+	},
+	{
+		displayName: 'Custom Field ID',
+		name: 'customFieldId',
+		type: 'string',
+		required: true,
+		default: '',
+		description: 'ID of the custom field, or its API URL. Custom Field > Get Many lists them.',
+		displayOptions: { show: { resource: ['memberCustomField'], operation: ['set'] } },
+	},
+	{
+		displayName: 'Value',
+		name: 'value',
+		type: 'string',
+		default: '',
+		placeholder: 'e.g. 2026-01-31',
+		description: 'The value as text. Dates in the format YYYY-MM-DD, checkboxes as True or False.',
+		displayOptions: { show: { resource: ['memberCustomField'], operation: ['set'] } },
+	},
+	{
+		displayName: 'Event ID',
+		name: 'eventId',
+		type: 'string',
+		required: true,
+		default: '',
+		description: 'ID of the event, or its API URL',
+		displayOptions: { show: { resource: ['participation'], operation: ['create'] } },
+	},
+	{
+		displayName: 'Contact Detail ID',
+		name: 'contactDetailId',
+		type: 'string',
+		required: true,
+		default: '',
+		description: 'ID of the contact detail that registers, or its API URL',
+		displayOptions: { show: { resource: ['participation'], operation: ['create'] } },
+	},
+	{
+		displayName: 'Name',
+		name: 'taskName',
+		type: 'string',
+		required: true,
+		default: '',
+		placeholder: 'e.g. Call new member',
+		displayOptions: { show: { resource: ['task'], operation: ['create'] } },
 	},
 	{
 		displayName: 'First Name',
@@ -601,8 +731,7 @@ export function createBody(this: IExecuteFunctions, resource: string, i: number)
 			continue;
 		}
 		const text = raw.trim();
-		const value = ID_FIELDS.has(field) ? idFromValue(text) : text;
-		if (value) body[field] = ID_FIELDS.has(field) && /^\d+$/.test(value) ? Number(value) : value;
+		if (text) body[field] = ID_FIELDS.has(field) ? referenceId(text) : text;
 	}
 	if (resource === 'invoice') {
 		const { invoice_items, total_price } = invoiceItemsFromParameter(
@@ -681,5 +810,100 @@ async function run(this: IExecuteFunctions, i: number): Promise<IDataObject | ID
 		case 'delete':
 			await apiRequest.call(this, 'DELETE', itemPath());
 			return { deleted: true };
+		case 'acceptApplication':
+			return (await apiRequest.call(
+				this,
+				'PATCH',
+				itemPath(),
+				{},
+				{
+					is_application: false,
+				},
+			)) as IDataObject;
+		case 'removeMemberFromGroup':
+			return await removeMemberFromGroup.call(
+				this,
+				this.getNodeParameter('memberId', i) as string,
+				this.getNodeParameter('memberGroupId', i) as string,
+			);
+		case 'set':
+			return await setMemberCustomField.call(
+				this,
+				this.getNodeParameter('memberId', i) as string,
+				this.getNodeParameter('customFieldId', i) as string,
+				String(this.getNodeParameter('value', i)),
+			);
 	}
+}
+
+function requiredIds(this: IExecuteFunctions, ids: Record<string, string | number>): string[] {
+	const missing = Object.keys(ids).filter((name) => !String(ids[name]).trim());
+	if (missing.length) {
+		throw new NodeOperationError(this.getNode(), `'${missing.join("' and '")}' is empty`, {
+			description: 'Check the expression or the previous node that should provide it',
+		});
+	}
+	return Object.values(ids).map((value) => String(referenceId(value)));
+}
+
+export async function removeMemberFromGroup(
+	this: IExecuteFunctions,
+	member: string | number,
+	group: string | number,
+): Promise<IDataObject> {
+	const [memberId, groupId] = requiredIds.call(this, {
+		'Member ID': member,
+		'Member Group ID': group,
+	});
+	const assignments = await apiRequestAllItems.call(this, 'member-group-assignment', {
+		user_object: memberId,
+		member_group: groupId,
+		query: '{id,user_object,member_group}',
+	});
+	const matching = assignments.filter(
+		(assignment) =>
+			idFromValue(String(assignment.user_object)) === memberId &&
+			idFromValue(String(assignment.member_group)) === groupId,
+	);
+	for (const assignment of matching) {
+		await apiRequest.call(this, 'DELETE', `member-group-assignment/${assignment.id}`);
+	}
+	return matching.length ? { id: matching[0].id, deleted: true } : { deleted: false };
+}
+
+export async function setMemberCustomField(
+	this: IExecuteFunctions,
+	member: string | number,
+	customField: string | number,
+	value: string,
+): Promise<IDataObject> {
+	const [memberId, customFieldId] = requiredIds
+		.call(this, { 'Member ID': member, 'Custom Field ID': customField })
+		.map((id) => referenceId(id));
+	const values = await apiRequestAllItems.call(this, 'member-custom-field-assignment', {
+		user_object: memberId,
+		custom_field: customFieldId,
+		query: '{id,user_object,custom_field}',
+	});
+	const existing = values.find(
+		(entry) =>
+			idFromValue(String(entry.user_object)) === String(memberId) &&
+			idFromValue(String(entry.custom_field)) === String(customFieldId),
+	);
+	if (existing) {
+		return (await apiRequest.call(
+			this,
+			'PATCH',
+			`member-custom-field-assignment/${existing.id}`,
+			{},
+			{ value },
+		)) as IDataObject;
+	}
+	return (await apiRequest.call(
+		this,
+		'POST',
+		'member-custom-field-assignment',
+		{},
+		{ user_object: memberId, custom_field: customFieldId, value },
+	)) as IDataObject;
 }
