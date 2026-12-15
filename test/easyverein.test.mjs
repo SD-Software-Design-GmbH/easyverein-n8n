@@ -19,9 +19,16 @@ const {
 	rateLimitWaitMs,
 	safeApiPath,
 } = generic;
-const { EasyVerein, createBody, invoiceItemsFromParameter, jsonParameter } = actionNode;
+const {
+	EasyVerein,
+	createBody,
+	invoiceItemsFromParameter,
+	jsonParameter,
+	removeMemberFromGroup,
+	setMemberCustomField,
+} = actionNode;
 const { RESOURCE_FILTERS, filtersFromParameter } = filterModule;
-const { fetchSince, initialPollState, nextPollState } = pollEvents;
+const { eventQuery, fetchSince, initialPollState, nextPollState } = pollEvents;
 
 const T0 = '2026-11-25T10:00:00.000000+01:00';
 const T1 = '2026-11-25T10:05:00.000000+01:00';
@@ -327,6 +334,10 @@ test('idFromValue takes an ID or the last part of an API URL', () => {
 	);
 });
 
+test('idFromValue accepts a number mapped from a previous node', () => {
+	assert.equal(idFromValue(42), '42');
+});
+
 test('fieldsToQuery wraps the field list for the API', () => {
 	assert.deepEqual(fieldsToQuery(''), {});
 	assert.deepEqual(fieldsToQuery('id,name'), { query: '{id,name}' });
@@ -359,6 +370,16 @@ test('filtersFromParameter keeps set filters, drops empty ones and reads IDs fro
 	assert.deepEqual(query, { user_object: '42', show_active_groups: false });
 	assert.deepEqual(filtersFromParameter('member', { unknown: 'x', search: 'Smith' }), {
 		search: 'Smith',
+	});
+});
+
+test('filtersFromParameter includes the whole last day for event starts', () => {
+	assert.deepEqual(
+		filtersFromParameter('event', { start__gte: '2026-12-01', start__lte: '2026-12-31' }),
+		{ start__gte: '2026-12-01', start__lte: '2026-12-31T23:59:59' },
+	);
+	assert.deepEqual(filtersFromParameter('event', { start__lte: '2026-12-31T12:00:00' }), {
+		start__lte: '2026-12-31T12:00:00',
 	});
 });
 
@@ -425,6 +446,7 @@ test('createBody builds an invoice with items, total and draft flag', () => {
 		additionalFields: '{"inv_number":"R-1"}',
 		receiver: '',
 		relatedAddressId: 'https://easyverein.com/api/v3.0/contact-details/9',
+		kind: 'revenue',
 		date: '',
 		description: 'Fee 2026',
 		invoiceItems: { item: [{ title: 'Fee', quantity: 2, unitPrice: 30 }] },
@@ -436,8 +458,297 @@ test('createBody builds an invoice with items, total and draft flag', () => {
 		inv_number: 'R-1',
 		related_address: 9,
 		description: 'Fee 2026',
+		kind: 'revenue',
 		is_draft: true,
 		invoice_items: [{ title: 'Fee', quantity: 2, unit_price: 30 }],
 		total_price: 60,
 	});
+});
+
+test('removeMemberFromGroup deletes the assignment of that member and group', async () => {
+	const context = fakeContext((options) =>
+		options.method === 'GET'
+			? {
+					results: [
+						{
+							id: 5,
+							user_object: 'https://easyverein.com/api/v3.0/member/12',
+							member_group: 'https://easyverein.com/api/v3.0/member-group/7',
+						},
+						{ id: 6, user_object: 13, member_group: 7 },
+					],
+					next: null,
+				}
+			: undefined,
+	);
+
+	const result = await removeMemberFromGroup.call(
+		context,
+		'https://easyverein.com/api/v3.0/member/12',
+		'7',
+	);
+
+	assert.deepEqual(result, { id: 5, deleted: true });
+	assert.deepEqual(context.requests[0].qs, {
+		user_object: '12',
+		member_group: '7',
+		query: '{id,user_object,member_group}',
+		limit: 100,
+		page: 1,
+	});
+	assert.deepEqual(
+		context.requests.slice(1).map((request) => [request.method, request.url]),
+		[['DELETE', 'https://easyverein.com/api/v3.0/member-group-assignment/5']],
+	);
+});
+
+test('removeMemberFromGroup does nothing when the member is not in the group', async () => {
+	const context = fakeContext(() => ({ results: [], next: null }));
+
+	assert.deepEqual(await removeMemberFromGroup.call(context, '12', '7'), { deleted: false });
+	assert.equal(context.requests.length, 1);
+});
+
+test('setMemberCustomField changes the existing value of that member and field', async () => {
+	const context = fakeContext((options) =>
+		options.method === 'GET'
+			? {
+					results: [
+						{ id: 39, user_object: 555, custom_field: 30 },
+						{
+							id: 40,
+							user_object: 'https://easyverein.com/api/v3.0/member/12',
+							custom_field: 'https://easyverein.com/api/v3.0/custom-field/30',
+						},
+					],
+					next: null,
+				}
+			: { id: 40 },
+	);
+
+	await setMemberCustomField.call(context, 12, '30', 'new');
+
+	assert.deepEqual(context.requests[0].qs, {
+		user_object: 12,
+		custom_field: 30,
+		query: '{id,user_object,custom_field}',
+		limit: 100,
+		page: 1,
+	});
+	assert.equal(context.requests[1].method, 'PATCH');
+	assert.equal(
+		context.requests[1].url,
+		'https://easyverein.com/api/v3.0/member-custom-field-assignment/40',
+	);
+	assert.deepEqual(context.requests[1].body, { value: 'new' });
+});
+
+test('setMemberCustomField creates the value when the member has none', async () => {
+	const context = fakeContext((options) =>
+		options.method === 'GET' ? { results: [], next: null } : { id: 41 },
+	);
+
+	await setMemberCustomField.call(
+		context,
+		'https://easyverein.com/api/v3.0/member/12',
+		'30',
+		'new',
+	);
+
+	assert.equal(context.requests[1].method, 'POST');
+	assert.deepEqual(context.requests[1].body, { user_object: 12, custom_field: 30, value: 'new' });
+});
+
+test('setMemberCustomField and removeMemberFromGroup refuse empty IDs', async () => {
+	const context = fakeContext(() => ({ results: [{ id: 99, user_object: 555 }], next: null }));
+
+	await assert.rejects(
+		() => setMemberCustomField.call(context, ' ', '30', 'new'),
+		/'Member ID' is empty/,
+	);
+	await assert.rejects(
+		() => removeMemberFromGroup.call(context, '12', ''),
+		/'Member Group ID' is empty/,
+	);
+	assert.equal(context.requests.length, 0);
+});
+
+test('createBody builds a participation and a task from their required inputs', () => {
+	const parameters = {
+		additionalFields: '{"state":1}',
+		eventId: 'https://easyverein.com/api/v3.0/event/3',
+		contactDetailId: '9',
+		taskName: ' Call new member ',
+	};
+	const context = { getNodeParameter: (name) => parameters[name] };
+
+	assert.deepEqual(createBody.call(context, 'participation', 0), {
+		state: 1,
+		participation_event: 3,
+		participation_address: 9,
+	});
+	assert.deepEqual(createBody.call(context, 'task', 0), { state: 1, name: 'Call new member' });
+});
+
+test('nextPollState can remember every reported key under another field', () => {
+	const fetched = [{ id: 1, updated_at: T2, resignation_date: '2026-12-31' }];
+
+	const state = nextPollState(fetched, 'updated_at', T0, ['8@2026-06-30'], {
+		keyField: 'resignation_date',
+		rememberAll: true,
+	});
+
+	assert.deepEqual(
+		state.items.map((item) => item.id),
+		[1],
+	);
+	assert.deepEqual(state.seen, ['8@2026-06-30', '1@2026-12-31']);
+	assert.deepEqual(
+		nextPollState(fetched, 'updated_at', T2, state.seen, {
+			keyField: 'resignation_date',
+			rememberAll: true,
+		}).items,
+		[],
+	);
+});
+
+test('fetchSince reads date fields day by day and ignores rows the API should have filtered', async () => {
+	const context = fakeContext(() => ({
+		results: [
+			{ id: 1, application_was_accepted_at: '2026-01-01' },
+			{ id: 2, application_was_accepted_at: '2026-12-13' },
+			{ id: 3, application_was_accepted_at: '2026-12-14' },
+		],
+		next: null,
+	}));
+
+	const result = await fetchSince.call(context, 'applicationAccepted', '2026-12-14', [
+		'2@2026-12-13',
+	]);
+
+	assert.equal(context.requests[0].qs.application_was_accepted_at__gte, '2026-12-13');
+	assert.deepEqual(
+		result.items.map((item) => item.id),
+		[3],
+	);
+	assert.equal(result.cursor, '2026-12-14');
+});
+
+test('eventQuery limits Member Left to leaving dates up to today in the workflow timezone', () => {
+	const context = { getTimezone: () => 'Pacific/Kiritimati' };
+	const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Kiritimati' }).format(
+		Date.now(),
+	);
+
+	assert.deepEqual(eventQuery.call(context, pollEvents.EVENTS.memberLeft), {
+		resignation_date__lte: today,
+	});
+});
+
+test('initialPollState for Resignation Entered remembers every existing resignation', async () => {
+	const context = fakeContext(() => ({
+		results: [
+			{ id: 4, updated_at: T0, resignation_date: '2026-06-30' },
+			{ id: 5, updated_at: T2, resignation_date: '2026-12-31' },
+		],
+		next: null,
+	}));
+
+	const state = await initialPollState.call(context, 'resignationEntered');
+
+	assert.deepEqual(state.seen, ['4@2026-06-30', '5@2026-12-31']);
+	assert.equal(context.requests[1].qs.resignation_date__isnull, false);
+	assert.equal(context.requests[1].qs.updated_at__gte, undefined);
+});
+
+test('Record Updated watches the resource chosen in the trigger', async () => {
+	const context = fakeContext(() => ({ results: [{ id: 3, updated_at: T2 }], next: null }));
+	context.getNodeParameter = () => 'invoice';
+
+	const state = await initialPollState.call(context, 'recordUpdated');
+
+	assert.equal(context.requests[0].url, 'https://easyverein.com/api/v3.0/invoice');
+	assert.equal(state.event, 'recordUpdated:invoice');
+});
+
+test('Resignation Entered ignores members without a leaving date', async () => {
+	const context = fakeContext(() => ({
+		results: [
+			{ id: 1, updated_at: T1, resignation_date: null },
+			{ id: 2, updated_at: T1, resignation_date: '2026-12-31' },
+		],
+		next: null,
+	}));
+
+	const result = await fetchSince.call(context, 'resignationEntered', T0, []);
+
+	assert.deepEqual(
+		result.items.map((item) => item.id),
+		[2],
+	);
+});
+
+test('Member Left reports a leaving date once, also when it was entered late', () => {
+	const options = pollEvents.EVENTS.memberLeft;
+	const first = nextPollState(
+		[{ id: 1, resignation_date: '2026-12-10' }],
+		'resignation_date',
+		'2026-12-10',
+		[],
+		options,
+	);
+	const backdated = nextPollState(
+		[
+			{ id: 1, resignation_date: '2026-12-10' },
+			{ id: 2, resignation_date: '2026-12-08' },
+			{ id: 3, resignation_date: '2026-12-14' },
+		],
+		'resignation_date',
+		first.cursor,
+		first.seen,
+		options,
+	);
+	const again = nextPollState(
+		[
+			{ id: 2, resignation_date: '2026-12-08' },
+			{ id: 3, resignation_date: '2026-12-14' },
+		],
+		'resignation_date',
+		backdated.cursor,
+		backdated.seen,
+		options,
+	);
+
+	assert.deepEqual(
+		backdated.items.map((item) => item.id),
+		[2, 3],
+	);
+	assert.equal(backdated.cursor, '2026-12-14');
+	assert.deepEqual(again.items, []);
+});
+
+test('Membership Application Accepted reports a second acceptance on the same day', () => {
+	const options = pollEvents.EVENTS.applicationAccepted;
+	const first = nextPollState(
+		[{ id: 1, application_was_accepted_at: '2026-12-14' }],
+		'application_was_accepted_at',
+		'2026-12-13',
+		[],
+		options,
+	);
+	const second = nextPollState(
+		[
+			{ id: 1, application_was_accepted_at: '2026-12-14' },
+			{ id: 2, application_was_accepted_at: '2026-12-14' },
+		],
+		'application_was_accepted_at',
+		first.cursor,
+		first.seen,
+		options,
+	);
+
+	assert.deepEqual(
+		second.items.map((item) => item.id),
+		[2],
+	);
 });

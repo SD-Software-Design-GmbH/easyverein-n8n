@@ -11,6 +11,7 @@ type FilterSpec = {
 	example?: string;
 	/** The value is the ID of a record and may be given as API URL. */
 	isId?: boolean;
+	untilEndOfDay?: boolean;
 };
 
 const search: FilterSpec = {
@@ -54,6 +55,7 @@ export const RESOURCE_FILTERS: Record<string, FilterSpec[]> = {
 			kind: 'string',
 			help: 'Exact membership number',
 		},
+		{ param: 'email', label: 'Email', kind: 'string', help: 'Email address of the member' },
 		id('member_groups', 'Member Group ID', 'member group'),
 		date('join_date__gte', 'Joined On or After'),
 		date('join_date__lte', 'Joined On or Before'),
@@ -78,6 +80,10 @@ export const RESOURCE_FILTERS: Record<string, FilterSpec[]> = {
 		},
 		flag('is_company', 'Is Company', 'Whether to return companies'),
 	],
+	memberGroup: [
+		search,
+		{ param: 'name', label: 'Name', kind: 'string', help: 'Exact name of the group' },
+	],
 	memberGroupAssignment: [
 		id('user_object', 'Member ID', 'member'),
 		id('member_group', 'Member Group ID', 'member group'),
@@ -87,10 +93,44 @@ export const RESOURCE_FILTERS: Record<string, FilterSpec[]> = {
 			'Whether to return only assignments that are active today',
 		),
 	],
+	customField: [
+		search,
+		{ param: 'name', label: 'Name', kind: 'string', help: 'Exact name of the custom field' },
+		{
+			param: 'kind',
+			label: 'Kind',
+			kind: 'string',
+			help: "What the field belongs to: 'e' members, 'j' contact details, 'h' events, 'i' inventory",
+			example: 'e.g. e',
+		},
+	],
+	memberCustomField: [
+		id('user_object', 'Member ID', 'member'),
+		id('custom_field', 'Custom Field ID', 'custom field'),
+		{
+			param: 'custom_field__name',
+			label: 'Custom Field Name',
+			kind: 'string',
+			help: 'Exact name of the custom field',
+		},
+	],
+	task: [
+		search,
+		{ param: 'name', label: 'Name', kind: 'string', help: 'Exact name of the task' },
+		{
+			param: 'state',
+			label: 'State',
+			kind: 'string',
+			help: 'State of the task',
+			example: 'e.g. offen',
+		},
+		date('due__gte', 'Due On or After'),
+		date('due__lte', 'Due On or Before'),
+	],
 	event: [
 		search,
 		date('start__gte', 'Starts On or After'),
-		date('start__lte', 'Starts On or Before'),
+		{ ...date('start__lte', 'Starts On or Before'), untilEndOfDay: true },
 		id('calendar', 'Calendar ID', 'calendar'),
 		flag('canceled', 'Canceled', 'Whether to return canceled events'),
 		flag('is_public', 'Public', 'Whether to return public events'),
@@ -145,7 +185,10 @@ export function filtersFromParameter(resource: string, value: IDataObject): IDat
 	for (const spec of RESOURCE_FILTERS[resource] ?? []) {
 		const entry = value[spec.param];
 		if (entry === undefined || entry === '') continue;
-		query[spec.param] = spec.isId ? idFromValue(String(entry)) : entry;
+		if (spec.isId) query[spec.param] = idFromValue(String(entry));
+		else if (spec.untilEndOfDay && /^\d{4}-\d{2}-\d{2}$/.test(String(entry)))
+			query[spec.param] = `${entry}T23:59:59`;
+		else query[spec.param] = entry;
 	}
 	return query;
 }

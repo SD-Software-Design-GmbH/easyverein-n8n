@@ -6,9 +6,9 @@ n8n community node for [easyVerein](https://easyverein.com), the club management
 
 Self-hosted n8n: go to Settings > Community Nodes > Install and enter `n8n-nodes-easyverein` (owner or admin only, see the [n8n docs](https://docs.n8n.io/integrations/community-nodes/installation-and-management/gui-installation)).
 
-n8n Cloud: available once n8n has verified the node.
+n8n Cloud: the node is verified by n8n. Search for "easyVerein" in the nodes panel and install it from there.
 
-We develop and test against n8n 2.x.
+We develop and test against n8n 2.x and 3.x.
 
 ## Credentials
 
@@ -22,18 +22,28 @@ In rare cases two executions try to renew at the same time and one of them fails
 
 | Resource | Operations |
 |---|---|
-| Member | Get Many, Get, Create, Update |
+| Member | Get Many, Get, Create, Update, Accept Application |
 | Contact Detail | Get Many, Get, Create, Update |
-| Member Group Assignment | Get Many, Create, Delete |
+| Member Group | Get Many, Get |
+| Member Group Assignment | Get Many, Create, Update, Delete, Remove Member From Group |
+| Custom Field | Get Many |
+| Member Custom Field | Get Many, Set |
 | Event | Get Many, Get |
-| Participation | Get Many |
+| Participation | Get Many, Create |
 | Invoice | Get Many, Get, Create |
 | Booking | Get Many, Create |
+| Task | Get Many, Create |
 | Custom API Call | GET, POST, PATCH, DELETE on any path below `/api/v3.0/` |
 
-Required fields on create have their own inputs: member (contact detail ID, email/username), contact detail (first and family name), group assignment (member and group ID), booking (receiver, date, amount) and invoice (receiver or contact detail, items). Everything else goes into the JSON field, using the field names from the API docs.
+Required fields on create have their own inputs: member (contact detail ID, email/username), contact detail (first and family name), group assignment (member and group ID), participation (event and contact detail ID), task (name), booking (receiver, date, amount) and invoice (receiver or contact detail, items). Everything else goes into the JSON field, using the field names from the API docs.
 
-An invoice is created together with its items, the total price is the sum of the items. It stays a draft unless you switch off "Draft".
+A few operations in detail:
+
+- *Accept Application* accepts a membership application like the button in the member profile. easyVerein assigns the membership number.
+- *Remove Member From Group* takes the member and the group, not the assignment. A member is in a group at most once, so it deletes that assignment, or does nothing if there is none (`deleted: false`). To keep the history, set an end date with *Update* instead.
+- *Set* on Member Custom Field changes the member's value of that field, or creates it if the member has none. Dates go in as `YYYY-MM-DD`.
+
+An invoice is created together with its items, the total price is the sum of the items. It stays a draft unless you switch off "Draft". Choose a "Kind": without one easyVerein creates an expense, not a revenue.
 
 Get and Get Many return a reduced set of fields by default. Switch off "Simplify" to get everything, or list the fields you want in "Fields", e.g. `membership_number,email_or_user_name,contact_details{first_name,family_name}`. Related records (like the contact detail of a member) come back as an API URL unless you expand them like that.
 
@@ -47,14 +57,22 @@ easyVerein allows 100 requests per minute. If you hit the limit the node waits a
 
 The easyVerein Trigger polls for:
 
-- new members
-- updated members
-- new membership applications
-- new event registrations
+| Event | Fires when |
+|---|---|
+| New Member | a member is created directly, without an application |
+| Member Updated | a field of the member changes |
+| New Membership Application | an application comes in |
+| Membership Application Accepted | an application is accepted |
+| Resignation Entered | a leaving date is entered or changed, once per member and date |
+| Member Left | a member's leaving date is reached |
+| New Event Registration | someone registers for an event |
+| Record Updated | a contact detail, event, invoice, booking, custom field value, group assignment or participation is created or changed |
 
 It starts reporting after the workflow is activated, the first poll only sets the starting point. Records that show up a few minutes late (imports for example) are still picked up, duplicates are filtered out.
 
-Deleted records are not reported. When an application gets accepted you get "Member Updated", not "New Member". Bulk changes to thousands of members make the next poll slow.
+*Membership Application Accepted* and *Member Left* work with dates, not times, so a daily poll is enough. *Member Left* reports leaving dates up to seven days back, in case someone enters a leaving date after the fact. *Resignation Entered* reports each leaving date of a member once, also if it is withdrawn and entered again later.
+
+Deleted records are not reported. Changes to a member's contact details or groups don't change the member itself, so they don't fire *Member Updated*; use *Record Updated* for those. After an address change easyVerein updates the contact detail once more a moment later, so *Record Updated* can report it twice. Bulk changes to thousands of records make the next poll slow.
 
 ## Example workflows
 
@@ -65,7 +83,7 @@ The [`examples`](examples) folder has workflows you can import (in n8n: Workflow
 | [01-application-creates-call-task](examples/01-application-creates-call-task.json) | A new membership application creates the task "Neumitglied anrufen" in easyVerein, with an open end for more setup steps |
 | [02-extra-form-for-event-participants](examples/02-extra-form-for-event-participants.json) | Sends a form link to the participants of an event who are not members |
 | [03-prospects-become-members](examples/03-prospects-become-members.json) | Compares prospects from any source (sheet, CRM) with applications and new members in easyVerein |
-| [04-waiting-list-moves-up](examples/04-waiting-list-moves-up.json) | When a member leaves, the first person on your waiting list for the member's groups is invited |
+| [04-waiting-list-moves-up](examples/04-waiting-list-moves-up.json) | On the day a member leaves, the waiting list of each of the member's groups moves up: one invitation per freed place |
 
 After importing, select your easyVerein credential in every easyVerein node. The examples work with version 0.1.4 or newer.
 
