@@ -43,7 +43,7 @@ A few operations in detail:
 - *Remove Member From Group* takes the member and the group, not the assignment. A member is in a group at most once, so it deletes that assignment, or does nothing if there is none (`deleted: false`). To keep the history, set an end date with *Update* instead.
 - *Set* on Member Custom Field changes the member's value of that field, or creates it if the member has none. Dates go in as `YYYY-MM-DD`.
 
-An invoice is created together with its items, the total price is the sum of the items. It stays a draft unless you switch off "Draft".
+An invoice is created together with its items, the total price is the sum of the items. It stays a draft unless you switch off "Draft". Choose a "Kind": without one easyVerein creates an expense, not a revenue.
 
 Get and Get Many return a reduced set of fields by default. Switch off "Simplify" to get everything, or list the fields you want in "Fields", e.g. `membership_number,email_or_user_name,contact_details{first_name,family_name}`. Related records (like the contact detail of a member) come back as an API URL unless you expand them like that.
 

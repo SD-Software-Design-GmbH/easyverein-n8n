@@ -373,6 +373,16 @@ test('filtersFromParameter keeps set filters, drops empty ones and reads IDs fro
 	});
 });
 
+test('filtersFromParameter includes the whole last day for event starts', () => {
+	assert.deepEqual(
+		filtersFromParameter('event', { start__gte: '2026-12-01', start__lte: '2026-12-31' }),
+		{ start__gte: '2026-12-01', start__lte: '2026-12-31T23:59:59' },
+	);
+	assert.deepEqual(filtersFromParameter('event', { start__lte: '2026-12-31T12:00:00' }), {
+		start__lte: '2026-12-31T12:00:00',
+	});
+});
+
 test('every resource with Get Many has typed filters', () => {
 	const operations = new EasyVerein().description.properties.filter(
 		(property) => property.name === 'operation',
@@ -436,6 +446,7 @@ test('createBody builds an invoice with items, total and draft flag', () => {
 		additionalFields: '{"inv_number":"R-1"}',
 		receiver: '',
 		relatedAddressId: 'https://easyverein.com/api/v3.0/contact-details/9',
+		kind: 'revenue',
 		date: '',
 		description: 'Fee 2026',
 		invoiceItems: { item: [{ title: 'Fee', quantity: 2, unitPrice: 30 }] },
@@ -447,6 +458,7 @@ test('createBody builds an invoice with items, total and draft flag', () => {
 		inv_number: 'R-1',
 		related_address: 9,
 		description: 'Fee 2026',
+		kind: 'revenue',
 		is_draft: true,
 		invoice_items: [{ title: 'Fee', quantity: 2, unit_price: 30 }],
 		total_price: 60,

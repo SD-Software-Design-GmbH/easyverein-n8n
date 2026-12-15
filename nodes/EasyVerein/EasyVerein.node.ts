@@ -225,6 +225,7 @@ const CREATE_FIELDS: Record<string, Record<string, string>> = {
 		relatedAddressId: 'related_address',
 		date: 'date',
 		description: 'description',
+		kind: 'kind',
 	},
 };
 
@@ -559,6 +560,21 @@ const PROPERTIES: INodeProperties[] = [
 				],
 			},
 		],
+	},
+	{
+		displayName: 'Kind',
+		name: 'kind',
+		type: 'options',
+		options: [
+			{ name: 'Expense', value: 'expense' },
+			{ name: 'Membership Fee', value: 'membership' },
+			{ name: 'Not Set', value: '' },
+			{ name: 'Revenue', value: 'revenue' },
+		],
+		default: '',
+		description:
+			'Kind of the invoice. If not set here or in the JSON, easyVerein creates an expense.',
+		displayOptions: { show: { resource: ['invoice'], operation: ['create'] } },
 	},
 	{
 		displayName: 'Draft',

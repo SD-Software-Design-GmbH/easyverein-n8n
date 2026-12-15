@@ -29,7 +29,7 @@ export const EVENTS: Record<string, EventSpec> = {
 		description: 'A member was created, without applications',
 		path: 'member',
 		field: 'created_at',
-		qs: { is_application: false },
+		qs: { is_application: false, application_was_accepted_at__isnull: true },
 	},
 	memberUpdated: {
 		name: 'Member Updated',
