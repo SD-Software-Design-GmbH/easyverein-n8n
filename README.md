@@ -6,9 +6,9 @@ n8n community node for [easyVerein](https://easyverein.com), the club management
 
 Self-hosted n8n: go to Settings > Community Nodes > Install and enter `n8n-nodes-easyverein` (owner or admin only, see the [n8n docs](https://docs.n8n.io/integrations/community-nodes/installation-and-management/gui-installation)).
 
-n8n Cloud: available once n8n has verified the node.
+n8n Cloud: the node is verified by n8n. Search for "easyVerein" in the nodes panel and install it from there.
 
-We develop and test against n8n 2.x.
+We develop and test against n8n 2.x and 3.x.
 
 ## Credentials
 
