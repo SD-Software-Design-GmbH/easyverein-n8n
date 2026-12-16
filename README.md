@@ -14,7 +14,7 @@ We develop and test against n8n 2.x and 3.x.
 
 You need an easyVerein API key. Create it in easyVerein under Settings > API for an admin group. The key gets the permissions of that group, so pick one that only has access to what your workflows need. Then create an "easyVerein API" credential in n8n and paste the key.
 
-API keys are valid for 30 days. From day 15 on, easyVerein offers to renew them and the node does that on its own, n8n saves the new key in the credential. So as long as a workflow using the credential runs at least once in that window (an active trigger always does), you don't have to do anything. If nothing ran for 30 days the key is gone and you need a new one.
+API keys are valid for 30 days. From day 15 on, easyVerein offers to renew them and the node does that on its own, n8n saves the new key in the credential. So as long as a workflow using the credential runs at least once in that window (an active easyVerein Trigger always does), you don't have to do anything. If nothing ran for 30 days the key is gone and you need a new one.
 
 In rare cases two executions try to renew at the same time and one of them fails. The next run works again.
 
@@ -86,6 +86,16 @@ The [`examples`](examples) folder has workflows you can import (in n8n: Workflow
 | [04-waiting-list-moves-up](examples/04-waiting-list-moves-up.json) | On the day a member leaves, the waiting list of each of the member's groups moves up: one invitation per freed place |
 
 After importing, select your easyVerein credential in every easyVerein node. The examples work with version 0.1.4 or newer.
+
+### Ready-made workflows in German
+
+The workflows in [`examples/de`](examples/de) solve one task each and are meant to be used as they are. The description at the top says what to set up. They need version 0.2.0 or newer.
+
+| File | What it does |
+|---|---|
+| [01-terminerinnerung](examples/de/01-terminerinnerung.json) | Two days before an event, emails a reminder to everyone who registered and asks invited people without an answer to reply |
+| [02-wiederkehrende-aufgaben](examples/de/02-wiederkehrende-aufgaben.json) | Creates recurring tasks like the tax return or the general meeting in easyVerein ahead of their due date, without duplicates |
+| [03-rechnung-aus-dem-postfach](examples/de/03-rechnung-aus-dem-postfach.json) | Turns PDF invoices sent to a mailbox into draft receipts with the PDF attached. Fills in amount, date and number if they are unambiguous in the PDF |
 
 ## Support
 

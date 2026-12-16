@@ -1,0 +1,542 @@
+{
+  "name": "easyVerein: Terminerinnerung per E-Mail",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "1d667849-cad1-55b1-a0fb-02362b7f9dd2",
+      "name": "Jeden Morgen",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1fda148b-fa1d-5bbf-8f6a-d0aa727a6d0c",
+              "name": "days_before",
+              "value": 2,
+              "type": "number"
+            },
+            {
+              "id": "e92c4590-0612-5572-9f97-86adc91a1ef2",
+              "name": "club_name",
+              "value": "Euer Verein",
+              "type": "string"
+            },
+            {
+              "id": "90131786-f2c6-5442-bd5b-4bda76326cb4",
+              "name": "sender",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "faee0fa4-1b69-549e-84ed-78c9aa9b7e91",
+      "name": "Einstellungen",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        300,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "event",
+        "operation": "getAll",
+        "returnAll": true,
+        "filters": {
+          "canceled": false
+        },
+        "additionalFilters": {
+          "filter": [
+            {
+              "name": "start__gte",
+              "value": "={{ $now.setZone('Europe/Berlin').plus({ days: $json.days_before }).startOf('day').toISO() }}"
+            },
+            {
+              "name": "start__lte",
+              "value": "={{ $now.setZone('Europe/Berlin').plus({ days: $json.days_before }).endOf('day').toISO() }}"
+            },
+            {
+              "name": "is_reservation",
+              "value": "false"
+            }
+          ]
+        },
+        "fields": "id,name"
+      },
+      "id": "341b6914-5073-524c-8417-9047344a0fed",
+      "name": "Termine an diesem Tag",
+      "type": "n8n-nodes-easyverein.easyVerein",
+      "typeVersion": 1,
+      "position": [
+        600,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "participation",
+        "operation": "getAll",
+        "returnAll": true,
+        "filters": {
+          "participation_event": "={{ $json.id }}",
+          "is_companion": false
+        },
+        "additionalFilters": {
+          "filter": [
+            {
+              "name": "state__in",
+              "value": "1,2,3"
+            }
+          ]
+        },
+        "fields": "id,state,participation_event{name,start,all_day,location_name},participation_address{first_name,company_name,primary_email,private_email,company_email}"
+      },
+      "id": "eb85c81f-3d7a-5d68-a5fe-d1fa64b5c735",
+      "name": "Teilnahmen",
+      "type": "n8n-nodes-easyverein.easyVerein",
+      "typeVersion": 1,
+      "position": [
+        900,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5592bc32-b346-559b-bd97-b3cc26ec9ccc",
+              "leftValue": "={{ $json.participation_address.primary_email || $json.participation_address.private_email || $json.participation_address.company_email }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "26cff128-4603-5021-b580-6d91630dfee8",
+              "leftValue": "={{ [1, 2, 3].includes(Number($json.state)) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5d3f23bf-eb9d-5b31-ac54-d382e200fd95",
+      "name": "Nur mit E-Mail-Adresse",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1aaecaf0-f022-5016-bf13-dd20467462c9",
+              "leftValue": "={{ Number($json.state) }}",
+              "rightValue": 3,
+              "operator": {
+                "type": "number",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ba0767cf-7493-5bce-a5b7-8894dd483067",
+      "name": "Schon geantwortet?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1500,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Einstellungen').first().json.sender }}",
+        "toEmail": "={{ $json.participation_address.primary_email || $json.participation_address.private_email || $json.participation_address.company_email }}",
+        "subject": "=Erinnerung: {{ $json.participation_event.name }} am {{ DateTime.fromISO($json.participation_event.start, { setZone: true }).toFormat('d.M.') }}",
+        "emailFormat": "text",
+        "text": "=Hallo {{ $json.participation_address.first_name || $json.participation_address.company_name || 'zusammen' }},\n\nam {{ DateTime.fromISO($json.participation_event.start, { setZone: true }).setLocale('de').toFormat('cccc, d. LLLL') }}{{ $json.participation_event.all_day ? '' : ' um ' + DateTime.fromISO($json.participation_event.start, { setZone: true }).toFormat('HH:mm') + ' Uhr' }} ist es so weit: {{ $json.participation_event.name }}.{{ $json.participation_event.location_name ? '\\nOrt: ' + $json.participation_event.location_name : '' }}\n\nKannst du doch nicht kommen? Dann sag bitte in easyVerein ab oder antworte auf diese Mail.\n\nBis dann\n{{ $('Einstellungen').first().json.club_name }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "7620d244-0044-56a7-a27e-a08e3e39fd29",
+      "name": "Erinnerung senden",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1830,
+        -120
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Einstellungen').first().json.sender }}",
+        "toEmail": "={{ $json.participation_address.primary_email || $json.participation_address.private_email || $json.participation_address.company_email }}",
+        "subject": "=Kommst du? {{ $json.participation_event.name }} am {{ DateTime.fromISO($json.participation_event.start, { setZone: true }).toFormat('d.M.') }}",
+        "emailFormat": "text",
+        "text": "=Hallo {{ $json.participation_address.first_name || $json.participation_address.company_name || 'zusammen' }},\n\ndu bist eingeladen: {{ $json.participation_event.name }} am {{ DateTime.fromISO($json.participation_event.start, { setZone: true }).setLocale('de').toFormat('cccc, d. LLLL') }}{{ $json.participation_event.all_day ? '' : ' um ' + DateTime.fromISO($json.participation_event.start, { setZone: true }).toFormat('HH:mm') + ' Uhr' }}.{{ $json.participation_event.location_name ? '\\nOrt: ' + $json.participation_event.location_name : '' }}\n\nWir haben noch keine Antwort von dir. Sag bitte kurz in easyVerein zu oder ab oder antworte auf diese Mail, damit wir planen können.\n\nViele Grüße\n{{ $('Einstellungen').first().json.club_name }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "a3833538-e040-5a50-b10a-85458c4fe554",
+      "name": "Um Antwort bitten",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1830,
+        120
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {},
+      "id": "201a8b54-5c16-5aae-9d57-3154cab7dfef",
+      "name": "Fehler sammeln",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        2160,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ $input.all().length }} Mail(s) konnten nicht verschickt werden. Welche das sind, steht in den Mail-Knoten unter „Error“. Alle anderen sind raus."
+      },
+      "id": "cecdb732-9ee3-5a48-b3d0-198029fa9452",
+      "name": "Nicht verschickte Mails melden",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Start\nLäuft jeden Morgen um 8 Uhr. Die Uhrzeit kannst du hier ändern.",
+        "height": 200,
+        "width": 280,
+        "color": 4
+      },
+      "id": "4f79adab-aac7-554b-896a-224dde7f9944",
+      "name": "Notiz: Jeden Morgen",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -90,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Einstellungen\n`days_before`: so viele Tage vor dem Termin geht die Mail raus\n`club_name`: steht unter der Mail\n`sender`: Absenderadresse, ohne sie geht keine Mail raus",
+        "height": 200,
+        "width": 280,
+        "color": 4
+      },
+      "id": "147cf740-fb1d-5f24-818f-fc991dc5e4c6",
+      "name": "Notiz: Einstellungen",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        210,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Termine\nAlle Termine des Tages, ohne abgesagte und ohne Reservierungen. Habt ihr viele Trainings, nimm besser nur einen Kalender: unter „Additional Filters“ `calendar` mit der ID des Kalenders ergänzen.",
+        "height": 200,
+        "width": 280,
+        "color": 4
+      },
+      "id": "d6b3db32-4365-5d64-b4e0-39fd4fff906e",
+      "name": "Notiz: Termine an diesem Tag",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        510,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Teilnahmen\nAlle, die zugesagt haben (1), vielleicht kommen (2) oder nur eingeladen sind (3). Wer abgesagt hat, bekommt keine Mail.",
+        "height": 200,
+        "width": 280,
+        "color": 4
+      },
+      "id": "0f00e959-945e-517a-8528-5fb538b896dc",
+      "name": "Notiz: Teilnahmen",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        810,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Ohne Adresse keine Mail\nWer in easyVerein keine E-Mail-Adresse hat, wird hier aussortiert.",
+        "height": 200,
+        "width": 280,
+        "color": 4
+      },
+      "id": "e7bebe88-1f6c-5f54-ab63-f7e2f3212884",
+      "name": "Notiz: Nur mit E-Mail-Adresse",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1110,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Schon geantwortet?\nJa (oben): zugesagt oder vielleicht.\nNein (unten): eingeladen, aber noch ohne Antwort.",
+        "height": 200,
+        "width": 280,
+        "color": 4
+      },
+      "id": "7f526a02-492d-5511-a718-72a84cfce2a1",
+      "name": "Notiz: Schon geantwortet?",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1410,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Erinnerung\nText und Betreff kannst du frei ändern. Die Teile in geschweiften Klammern füllt n8n mit den Daten aus easyVerein.",
+        "height": 200,
+        "width": 280,
+        "color": 4
+      },
+      "id": "347fd94c-abbf-5097-adfa-fdd7c69c99af",
+      "name": "Notiz: Erinnerung senden",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1740,
+        -340
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Bitte um Antwort\nGeht nur an Eingeladene ohne Rückmeldung. Brauchst du das nicht, deaktiviere diesen Knoten.",
+        "height": 200,
+        "width": 280,
+        "color": 4
+      },
+      "id": "1c312d7d-4dc4-585c-a504-7a26908be2a1",
+      "name": "Notiz: Um Antwort bitten",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1740,
+        290
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Wenn etwas schiefgeht\nEine falsche Adresse hält die anderen Mails nicht auf. Am Ende steht der Lauf dann als fehlgeschlagen unter „Executions“.",
+        "height": 200,
+        "width": 280,
+        "color": 4
+      },
+      "id": "86d6f8f7-43ec-5977-ae6c-183e9b15bb31",
+      "name": "Notiz: Nicht verschickte Mails melden",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2370,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "# Terminerinnerung per E-Mail\nZwei Tage vor jedem Termin bekommen alle, die zugesagt haben oder vielleicht kommen, eine E-Mail zur Erinnerung. Wer eingeladen ist, aber noch nicht geantwortet hat, wird um eine Antwort gebeten.\n\n**Einrichten**\n1. Lege Zugangsdaten vom Typ „easyVerein API“ an. Den API-Schlüssel erzeugst du in easyVerein unter Einstellungen > API, am besten für eine Admin-Rolle, die nur die nötigen Rechte hat: Termine und Adressen lesen.\n2. Wähle die Zugangsdaten in jedem easyVerein-Knoten aus.\n3. Trage in „Einstellungen“ ein, wie viele Tage vorher die Mail kommen soll, den Namen eures Vereins und die Absenderadresse.\n4. Wähle in „Erinnerung senden“ und „Um Antwort bitten“ das E-Mail-Konto eures Vereins aus (SMTP) und passe die Texte an.\n5. Aktiviere den Workflow.\n\n**Testen ohne Mails**: Deaktiviere zuerst die beiden Mail-Knoten (Rechtsklick, „Deactivate“) und klicke auf „Execute workflow“. Unter „Schon geantwortet?“ siehst du, wer eine Mail bekäme. Sind die Mail-Knoten aktiv, schickt jeder Klick echte Mails an alle Angemeldeten und Eingeladenen aller Termine dieses Tages, auch mehrfach.\n\n**Gut zu wissen**: Läuft n8n an einem Morgen nicht, fällt die Erinnerung für diesen Tag aus. Begleitpersonen und abgesagte Termine werden übersprungen. Bei großen Verteilern prüfe, wie viele Mails euer Anbieter am Tag erlaubt.",
+        "height": 520,
+        "width": 760,
+        "color": 4
+      },
+      "id": "82206eb4-5362-5c64-8029-6e3c0a3f6d6d",
+      "name": "Notiz: Über diese Vorlage",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -90,
+        -880
+      ]
+    }
+  ],
+  "connections": {
+    "Jeden Morgen": {
+      "main": [
+        [
+          {
+            "node": "Einstellungen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Einstellungen": {
+      "main": [
+        [
+          {
+            "node": "Termine an diesem Tag",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Termine an diesem Tag": {
+      "main": [
+        [
+          {
+            "node": "Teilnahmen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Teilnahmen": {
+      "main": [
+        [
+          {
+            "node": "Nur mit E-Mail-Adresse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nur mit E-Mail-Adresse": {
+      "main": [
+        [
+          {
+            "node": "Schon geantwortet?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schon geantwortet?": {
+      "main": [
+        [
+          {
+            "node": "Erinnerung senden",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Um Antwort bitten",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Erinnerung senden": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Fehler sammeln",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Um Antwort bitten": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Fehler sammeln",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Fehler sammeln": {
+      "main": [
+        [
+          {
+            "node": "Nicht verschickte Mails melden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Berlin"
+  },
+  "tags": []
+}
