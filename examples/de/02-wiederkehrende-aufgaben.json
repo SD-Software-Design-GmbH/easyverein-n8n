@@ -1,0 +1,550 @@
+{
+  "name": "easyVerein: Wiederkehrende Aufgaben",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "id": "a5e4a09e-0e6f-5013-b65c-351cad9e366a",
+      "name": "Jeden Morgen",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b2de24f2-0699-55be-9af5-0413e498b6fb",
+              "name": "name",
+              "value": "Steuererklärung abgeben",
+              "type": "string"
+            },
+            {
+              "id": "2e01b1b7-d581-560e-b2a2-9a35b3938e41",
+              "name": "description",
+              "value": "Körperschaftsteuererklärung mit Anlage Gem über ELSTER einreichen.",
+              "type": "string"
+            },
+            {
+              "id": "f0a3cf10-79ae-5e96-9357-cdcf5371e9de",
+              "name": "first_due",
+              "value": "2027-07-31",
+              "type": "string"
+            },
+            {
+              "id": "e1f404fd-f66d-5c08-bdb3-298153a29c27",
+              "name": "every_months",
+              "value": 36,
+              "type": "number"
+            },
+            {
+              "id": "0737747b-5e63-5b53-83d4-2071bd480113",
+              "name": "days_before",
+              "value": 60,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a0642423-e0a2-564e-996a-dcacec03a883",
+      "name": "Aufgabe: Steuererklärung",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        300,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "987060d2-a9d9-5471-8876-b0f957534786",
+              "name": "name",
+              "value": "Bestandsmeldung an den Verband",
+              "type": "string"
+            },
+            {
+              "id": "eeec4496-fd51-5882-a23d-192da14f6424",
+              "name": "description",
+              "value": "Mitgliederzahlen prüfen und an den Verband melden.",
+              "type": "string"
+            },
+            {
+              "id": "6fc289f5-abfe-5ceb-8021-5afa0b1d26f3",
+              "name": "first_due",
+              "value": "2027-01-31",
+              "type": "string"
+            },
+            {
+              "id": "df5531fe-fbb5-584e-82ac-6ba97d9ee186",
+              "name": "every_months",
+              "value": 12,
+              "type": "number"
+            },
+            {
+              "id": "4d8e7214-09ea-5518-afb1-4eef2282c1a1",
+              "name": "days_before",
+              "value": 30,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "61a11245-b50a-590b-9a7f-0583a4a1b259",
+      "name": "Aufgabe: Bestandsmeldung",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        300,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7f130947-f477-52d1-a9a2-deea51cc938e",
+              "name": "name",
+              "value": "Mitgliederversammlung vorbereiten",
+              "type": "string"
+            },
+            {
+              "id": "d72bf8a1-19f8-5992-846e-70bf48b7ca76",
+              "name": "description",
+              "value": "Raum buchen, Tagesordnung abstimmen, Einladung fristgerecht verschicken.",
+              "type": "string"
+            },
+            {
+              "id": "c9ad020f-0066-5a06-aeb8-1668893e361b",
+              "name": "first_due",
+              "value": "2027-03-01",
+              "type": "string"
+            },
+            {
+              "id": "c0a6824c-b31e-5ad4-9eb9-09af26618192",
+              "name": "every_months",
+              "value": 12,
+              "type": "number"
+            },
+            {
+              "id": "599dfeb1-a705-59ec-a4ea-01366b9e5dd5",
+              "name": "days_before",
+              "value": 42,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "56c778d7-8972-517b-b6d3-4d4c085a5767",
+      "name": "Aufgabe: Mitgliederversammlung",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        300,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "custom",
+        "customMethod": "GET",
+        "customPath": "organization",
+        "customQuery": {
+          "filter": [
+            {
+              "name": "limit",
+              "value": "1"
+            },
+            {
+              "name": "query",
+              "value": "{id}"
+            }
+          ]
+        }
+      },
+      "id": "fb9a9b54-b03c-5cc3-aefd-98cd384e79b3",
+      "name": "Schlüssel frisch halten",
+      "type": "n8n-nodes-easyverein.easyVerein",
+      "typeVersion": 1,
+      "position": [
+        300,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().flatMap(({ json }) => {\n  const first = DateTime.fromISO(json.first_due);\n  const months = Number(json.every_months);\n  const daysBefore = Number(json.days_before);\n  if (!first.isValid) throw new Error(`${json.name}: first_due muss ein Datum sein, z. B. 2027-05-31`);\n  if (!(months >= 1)) throw new Error(`${json.name}: every_months muss eine Zahl ab 1 sein, z. B. 12`);\n  if (!(daysBefore >= 1)) throw new Error(`${json.name}: days_before muss eine Zahl ab 1 sein, z. B. 30`);\n\n  let due = first;\n  for (let count = 1; due < $today; count++) due = first.plus({ months: count * months });\n\n  const isTime = $today >= due.minus({ days: daysBefore });\n  return isTime ? [{ json: { name: json.name, description: json.description, due: due.toISODate() } }] : [];\n});"
+      },
+      "id": "45fda67c-3774-5fcf-806e-7dcfd7c88865",
+      "name": "Ist es so weit?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "task",
+        "operation": "getAll",
+        "returnAll": true,
+        "filters": {
+          "name": "={{ $json.name }}"
+        },
+        "additionalFilters": {
+          "filter": [
+            {
+              "name": "due",
+              "value": "={{ $json.due }}"
+            }
+          ]
+        },
+        "fields": "id"
+      },
+      "id": "970bb4d4-0d01-5a69-b847-fc10274e2fa5",
+      "name": "Schon in easyVerein?",
+      "type": "n8n-nodes-easyverein.easyVerein",
+      "typeVersion": 1,
+      "position": [
+        900,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c211eca5-966e-56f9-bd36-a2b062c69ea0",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notExists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "03c1ecd4-c713-55a3-a69e-d14709e22f51",
+      "name": "Noch nicht da",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "task",
+        "operation": "create",
+        "taskName": "={{ $('Ist es so weit?').first().json.name }}",
+        "additionalFields": "={{ JSON.stringify({ description: $('Ist es so weit?').first().json.description, due: $('Ist es so weit?').first().json.due }) }}"
+      },
+      "id": "24945780-e2c9-5107-8564-56666291c1c5",
+      "name": "Aufgabe anlegen",
+      "type": "n8n-nodes-easyverein.easyVerein",
+      "typeVersion": 1,
+      "position": [
+        1500,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "49338404-acec-5d7f-92dc-58c96b0edbf3",
+      "name": "Hier erweitern: Bescheid geben",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1800,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Start\nSchaut jeden Morgen um 6 Uhr nach. Lief n8n ein paar Tage nicht, wird die Aufgabe nachgeholt, solange sie noch nicht fällig war.",
+        "height": 200,
+        "width": 280,
+        "color": 4
+      },
+      "id": "1d74d04c-f627-58a1-931e-77977a66dea8",
+      "name": "Notiz: Jeden Morgen",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -90,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Deine Aufgaben\n`first_due`: erste Fälligkeit\n`every_months`: Abstand in Monaten (12 = jedes Jahr, 36 = alle drei Jahre)\n`days_before`: so viele Tage vorher steht die Aufgabe in easyVerein",
+        "height": 200,
+        "width": 280,
+        "color": 4
+      },
+      "id": "c4f549a3-1b51-5bcc-959f-da214da7182a",
+      "name": "Notiz: Aufgabe: Steuererklärung",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        210,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Schlüssel frisch halten\nEin API-Schlüssel läuft ab, wenn er 30 Tage nicht benutzt wird. Diese kleine Abfrage jeden Morgen verhindert das. Bitte nicht löschen.",
+        "height": 200,
+        "width": 280,
+        "color": 4
+      },
+      "id": "1d4c4283-153b-54a7-9097-eb6d0989c60b",
+      "name": "Notiz: Schlüssel frisch halten",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        210,
+        570
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Ist es so weit?\nRechnet die nächste Fälligkeit aus. Weiter geht es nur, wenn die Vorlaufzeit begonnen hat. Hier musst du nichts ändern.",
+        "height": 200,
+        "width": 280,
+        "color": 4
+      },
+      "id": "259523e8-13f1-5043-a19b-034976913f49",
+      "name": "Notiz: Ist es so weit?",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        510,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Schon da?\nSucht in easyVerein nach einer Aufgabe mit demselben Namen und derselben Fälligkeit.",
+        "height": 200,
+        "width": 280,
+        "color": 4
+      },
+      "id": "f494a8bb-624f-50c3-afe1-6308c44cf6cd",
+      "name": "Notiz: Schon in easyVerein?",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        810,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Keine doppelten\nGibt es die Aufgabe schon, ist hier Schluss.",
+        "height": 200,
+        "width": 280,
+        "color": 4
+      },
+      "id": "15f420d8-1477-51f2-9887-53028639d586",
+      "name": "Notiz: Noch nicht da",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1110,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Aufgabe\nLegt die Aufgabe in easyVerein an. Wer sie übernimmt, legst du danach in easyVerein fest.",
+        "height": 200,
+        "width": 280,
+        "color": 4
+      },
+      "id": "1e0cedc6-513a-5f88-8e67-6cb0976e8e75",
+      "name": "Notiz: Aufgabe anlegen",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1410,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Hier erweitern\nMacht selbst nichts. Hänge hier zum Beispiel eine E-Mail oder eine Chatnachricht an den Vorstand an.",
+        "height": 200,
+        "width": 280,
+        "color": 4
+      },
+      "id": "eae299eb-122b-5802-a940-a1394342e24f",
+      "name": "Notiz: Hier erweitern: Bescheid geben",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1710,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "# Wiederkehrende Aufgaben\nTrägt Aufgaben, die regelmäßig anfallen, rechtzeitig in easyVerein ein: Steuererklärung, Bestandsmeldung, Mitgliederversammlung, Wartung. So hängt nichts am Gedächtnis einer einzelnen Person.\n\n**Einrichten**\n1. Lege Zugangsdaten vom Typ „easyVerein API“ an. Den API-Schlüssel erzeugst du in easyVerein unter Einstellungen > API, am besten für eine Admin-Rolle, die nur die nötigen Rechte hat: Aufgaben lesen und anlegen.\n2. Wähle die Zugangsdaten in jedem easyVerein-Knoten aus.\n3. Passe die drei Beispiel-Aufgaben an, die Termine sind nur Beispiele. Für jede weitere Aufgabe kopierst du einen der Knoten und verbindest ihn wie die anderen.\n4. Aktiviere den Workflow.\n\n**Testen**: Setze bei einer Aufgabe `first_due` auf einen Tag in der nächsten Woche und klicke auf „Execute workflow“. Danach löschst du die Test-Aufgabe in easyVerein und stellst das Datum zurück. Klickst du mehrmals, entsteht trotzdem nur eine Aufgabe.\n\n**Gut zu wissen**: Ob es die Aufgabe schon gibt, erkennt der Workflow an Name und Fälligkeit. Änderst du eins davon in easyVerein oder löschst die Aufgabe, legt er sie bis zum Fälligkeitstag noch einmal an. Erledigte Aufgaben bleiben erledigt.",
+        "height": 480,
+        "width": 760,
+        "color": 4
+      },
+      "id": "19ec630c-78b3-5ed4-92ea-85ba219808da",
+      "name": "Notiz: Über diese Vorlage",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -90,
+        -920
+      ]
+    }
+  ],
+  "connections": {
+    "Jeden Morgen": {
+      "main": [
+        [
+          {
+            "node": "Aufgabe: Steuererklärung",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Aufgabe: Bestandsmeldung",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Aufgabe: Mitgliederversammlung",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Schlüssel frisch halten",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aufgabe: Steuererklärung": {
+      "main": [
+        [
+          {
+            "node": "Ist es so weit?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aufgabe: Bestandsmeldung": {
+      "main": [
+        [
+          {
+            "node": "Ist es so weit?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aufgabe: Mitgliederversammlung": {
+      "main": [
+        [
+          {
+            "node": "Ist es so weit?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ist es so weit?": {
+      "main": [
+        [
+          {
+            "node": "Schon in easyVerein?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schon in easyVerein?": {
+      "main": [
+        [
+          {
+            "node": "Noch nicht da",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Noch nicht da": {
+      "main": [
+        [
+          {
+            "node": "Aufgabe anlegen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aufgabe anlegen": {
+      "main": [
+        [
+          {
+            "node": "Hier erweitern: Bescheid geben",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Berlin"
+  },
+  "tags": []
+}

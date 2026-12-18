@@ -1,0 +1,630 @@
+{
+  "name": "easyVerein: Rechnung aus dem Postfach als Beleg",
+  "nodes": [
+    {
+      "parameters": {
+        "format": "resolved",
+        "options": {}
+      },
+      "id": "ad377915-36e5-5a22-bbc2-f2ce3238ded9",
+      "name": "Neue Mail im Beleg-Postfach",
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "82d28521-6413-572b-a5a2-1297381c04c3",
+              "leftValue": "={{ Object.values($binary ?? {}).some((file) => file.mimeType === 'application/pdf' || /\\.pdf$/i.test(file.fileName ?? '')) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "47ad12e6-63bc-5a2d-9957-f0b7c7d54a03",
+      "name": "Hat ein PDF?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        300,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "8629f888-6b60-5760-89ed-372da107c09d",
+      "name": "Hier erweitern: Mail ohne PDF",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        600,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const isPdf = (file) => file.mimeType === 'application/pdf' || /\\.pdf$/i.test(file.fileName ?? '');\n\nreturn $input.all().flatMap(({ json, binary }, index) =>\n  Object.values(binary).filter(isPdf).map((file) => {\n    const sender = json.from?.value?.[0] ?? {};\n    return {\n      json: {\n        sender: sender.name || sender.address || 'Unbekannt',\n        subject: json.subject || file.fileName || 'Beleg',\n        mail_date: DateTime.fromJSDate(new Date(json.date ?? Date.now())).toISODate(),\n      },\n      binary: { receipt: file },\n      pairedItem: index,\n    };\n  }),\n);"
+      },
+      "id": "67e4d2c5-6687-55d9-9856-c340b69046ea",
+      "name": "PDF-Anhänge",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "receipt",
+        "options": {}
+      },
+      "id": "a7af4568-f368-513b-843e-b805102b6d55",
+      "name": "Text aus dem PDF",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        900,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const AMOUNT_LABEL = /gesamtbetrag|rechnungsbetrag|zahlbetrag|endbetrag|bruttobetrag|gesamtsumme|zu zahlen/i;\nconst ONLY_AMOUNT = /^[^\\d\\-−–]*(\\d{1,3}(?:\\.\\d{3})+,\\d{2}|\\d+,\\d{2})\\s*(?:€|EUR)?\\s*$/i;\nconst DATE = /(?:rechnungsdatum|belegdatum)[ \\t]*:?[ \\t]*(\\d{1,2}\\.\\d{1,2}\\.\\d{4})/i;\nconst PLAIN_DATE = /(?<!\\p{L})datum[ \\t]*:?[ \\t]*(\\d{1,2}\\.\\d{1,2}\\.\\d{4})/iu;\nconst NUMBER = /(?:rechnungsnummer|rechnungs-?[ ]?nr\\.?|rechnung[ ]nr\\.?|belegnummer)[ \\t]*:?[ \\t]*([A-Z0-9][\\w/.-]*)(?=[ \\t]*$|[ \\t]+\\p{L})/imu;\nconst SPECIAL = /gutschrift|storno|abschlag|teilrechnung|schlussrechnung/i;\n\nfunction findAmount(lines) {\n  const amounts = new Set();\n  lines.forEach((line, index) => {\n    const label = line.match(AMOUNT_LABEL);\n    if (!label || /netto/i.test(line)) return;\n    const rest = line.slice(label.index + label[0].length).replace(/\\d+(?:,\\d+)?\\s*%/g, '');\n    const value = (rest.trim() ? rest : (lines[index + 1] ?? '')).match(ONLY_AMOUNT)?.[1];\n    if (value) amounts.add(Number(value.replaceAll('.', '').replace(',', '.')));\n  });\n  return amounts.size === 1 ? [...amounts][0] : null;\n}\n\nreturn $input.all().map((item, index) => {\n  const pdf = $('PDF-Anhänge').itemMatching(index);\n  const text = item.json.text ?? '';\n  const isSpecial = SPECIAL.test(text);\n\n  const amount = isSpecial ? null : findAmount(text.split('\\n'));\n  const date = DateTime.fromFormat((text.match(DATE) ?? text.match(PLAIN_DATE))?.[1] ?? '', 'd.M.yyyy');\n  const found = isSpecial ? undefined : text.match(NUMBER)?.[1];\n  const number = /\\d/.test(found ?? '') && !/^\\d{1,2}\\.\\d{1,2}\\.\\d{2,4}$/.test(found) ? found : '';\n\n  const open = [\n    amount === null && 'Betrag',\n    !date.isValid && 'Rechnungsdatum (eingetragen ist das Datum der Mail)',\n    !number && 'Rechnungsnummer',\n  ].filter(Boolean);\n  const note = [\n    'Automatisch aus einer E-Mail angelegt.',\n    open.length && `Nicht sicher erkannt: ${open.join(', ')}.`,\n    isSpecial && 'Vielleicht eine Gutschrift, Storno- oder Teilrechnung.',\n  ].filter(Boolean).join(' ');\n\n  return {\n    json: {\n      receiver: pdf.json.sender,\n      description: pdf.json.subject,\n      date: date.isValid ? date.toISODate() : pdf.json.mail_date,\n      total_price: amount,\n      inv_number: number,\n      note,\n    },\n    binary: pdf.binary,\n    pairedItem: index,\n  };\n});"
+      },
+      "id": "2ea0a3ce-5596-5de1-8712-a398bbbbae5c",
+      "name": "Rechnung auslesen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "custom",
+        "customMethod": "POST",
+        "customPath": "invoice",
+        "customBody": "={{ JSON.stringify({ ...$json, kind: 'expense', is_receipt: true, is_draft: true }) }}"
+      },
+      "id": "22a79428-296a-5798-84fd-c9cf14f85ab4",
+      "name": "Beleg-Entwurf anlegen",
+      "type": "n8n-nodes-easyverein.easyVerein",
+      "typeVersion": 1,
+      "position": [
+        1500,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "resource": "custom",
+        "customMethod": "POST",
+        "customPath": "invoice",
+        "customBody": "={{ JSON.stringify({ ...$('Rechnung auslesen').item.json, inv_number: '', note: 'Bitte prüfen: Mit der Rechnungsnummer „' + $('Rechnung auslesen').item.json.inv_number + '“ ließ sich der Beleg nicht anlegen. Vielleicht gibt es ihn schon. ' + $('Rechnung auslesen').item.json.note, kind: 'expense', is_receipt: true, is_draft: true }) }}"
+      },
+      "id": "8ad27724-112f-54b0-8ce4-48313655a968",
+      "name": "Entwurf mit Hinweis anlegen",
+      "type": "n8n-nodes-easyverein.easyVerein",
+      "typeVersion": 1,
+      "position": [
+        1800,
+        200
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map((item, index) => ({\n  json: { id: item.json.id },\n  binary: $('Rechnung auslesen').itemMatching(index).binary,\n  pairedItem: index,\n}));"
+      },
+      "id": "0eb74614-5d05-547f-99f0-c5f9f8d019ed",
+      "name": "PDF wieder dazunehmen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://easyverein.com/api/v3.0/invoice/{{ $json.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "easyVereinApi",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "path",
+              "inputDataFieldName": "receipt"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1500
+            }
+          }
+        }
+      },
+      "id": "5925e6eb-7640-5827-bdd4-fc370907da07",
+      "name": "PDF anhängen",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2400,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {},
+      "id": "5e66b88f-c495-50b9-a93c-b618fb3da437",
+      "name": "Hier erweitern: Bescheid geben",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2700,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ $input.all().length }} Beleg(e) kamen nicht vollständig in easyVerein an. Die Mails liegen weiter im Postfach, sind aber als gelesen markiert. Bitte von Hand nachtragen."
+      },
+      "id": "91e2caeb-93f9-508e-b8d3-de5139f94be6",
+      "name": "Fehler melden",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2700,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "id": "2b2b55ee-afa4-536f-aec7-a10f240b4eb4",
+      "name": "Jeden Morgen",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "custom",
+        "customMethod": "GET",
+        "customPath": "organization",
+        "customQuery": {
+          "filter": [
+            {
+              "name": "limit",
+              "value": "1"
+            },
+            {
+              "name": "query",
+              "value": "{id}"
+            }
+          ]
+        }
+      },
+      "id": "d4f205b9-ebae-59c6-9742-c88b0930402f",
+      "name": "Schlüssel frisch halten",
+      "type": "n8n-nodes-easyverein.easyVerein",
+      "typeVersion": 1,
+      "position": [
+        300,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Start\nReagiert auf jede neue Mail im Postfach. Nimm ein eigenes Postfach für Belege, sonst wird auch normale Post gelesen.",
+        "height": 210,
+        "width": 280,
+        "color": 4
+      },
+      "id": "9baf0c7e-7078-520c-b8e8-21ab959c32bc",
+      "name": "Notiz: Neue Mail im Beleg-Postfach",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -90,
+        -230
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Hat ein PDF?\nJa (oben): weiter zum Beleg.\nNein (unten): Fotos, XML-Rechnungen und Mails ohne Anhang.",
+        "height": 210,
+        "width": 280,
+        "color": 4
+      },
+      "id": "228b34af-eb91-5f52-b781-b6a7e3a394a6",
+      "name": "Notiz: Hat ein PDF?",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        210,
+        -230
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Mail ohne PDF\nMacht selbst nichts. Hänge hier zum Beispiel eine Mail an die Kasse an, damit nichts untergeht. Sonst schaue ab und zu selbst ins Postfach.",
+        "height": 210,
+        "width": 280,
+        "color": 4
+      },
+      "id": "cb3f1e83-5f93-5835-96aa-30d9033e619e",
+      "name": "Notiz: Hier erweitern: Mail ohne PDF",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        510,
+        370
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## PDF-Anhänge\nNimmt jedes angehängte PDF einzeln. Hier musst du nichts ändern.",
+        "height": 210,
+        "width": 280,
+        "color": 4
+      },
+      "id": "265d00c8-5456-5082-b8e4-39a738c48327",
+      "name": "Notiz: PDF-Anhänge",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        510,
+        -230
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Text lesen\nHolt den Text aus dem PDF. Klappt das nicht, etwa bei einem Passwort, geht es trotzdem weiter, nur ohne Betrag.",
+        "height": 210,
+        "width": 280,
+        "color": 4
+      },
+      "id": "5a9d7577-e62c-5fbd-a987-8a361040dd65",
+      "name": "Notiz: Text aus dem PDF",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        810,
+        -230
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Auslesen\nNimmt nur, was eindeutig ist, zum Beispiel eine Zeile „Gesamtbetrag 119,00 €“. Willst du lieber eine KI lesen lassen, ersetze diesen Knoten. Dann gehen die Rechnungen aber an deren Anbieter.",
+        "height": 210,
+        "width": 280,
+        "color": 4
+      },
+      "id": "09193945-c2c9-544d-8ddb-4dd13411eb55",
+      "name": "Notiz: Rechnung auslesen",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1110,
+        -230
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Entwurf\nLegt den Beleg als Ausgabe an. Er bleibt ein Entwurf, bis ihn jemand in easyVerein abschließt.",
+        "height": 210,
+        "width": 280,
+        "color": 4
+      },
+      "id": "dda3b29e-f54b-5c79-9fe4-cba3b780aca1",
+      "name": "Notiz: Beleg-Entwurf anlegen",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1410,
+        -230
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Vielleicht doppelt\neasyVerein nimmt jede Rechnungsnummer nur einmal an. Gibt es sie schon, entsteht der Entwurf ohne Nummer und mit einem Hinweis in der Notiz.",
+        "height": 210,
+        "width": 280,
+        "color": 4
+      },
+      "id": "39fd15bc-3555-5043-ab23-91b5429a40e4",
+      "name": "Notiz: Entwurf mit Hinweis anlegen",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1710,
+        370
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## PDF dazunehmen\nGibt dem neuen Entwurf sein PDF für den nächsten Schritt mit. Hier musst du nichts ändern.",
+        "height": 210,
+        "width": 280,
+        "color": 4
+      },
+      "id": "d2af0860-c029-5985-87c7-5335f717b408",
+      "name": "Notiz: PDF wieder dazunehmen",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2010,
+        -230
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## PDF anhängen\nLädt das PDF zum Entwurf hoch. Wähle auch hier deine easyVerein-Zugangsdaten aus.",
+        "height": 210,
+        "width": 280,
+        "color": 4
+      },
+      "id": "8a4ad647-43de-5588-a095-9e414124e622",
+      "name": "Notiz: PDF anhängen",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2310,
+        -230
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Hier erweitern\nMacht selbst nichts. Hänge hier zum Beispiel eine Nachricht an die Kasse an: „Neuer Beleg wartet“.",
+        "height": 210,
+        "width": 280,
+        "color": 4
+      },
+      "id": "cd344012-203d-59f8-985e-742d881b0472",
+      "name": "Notiz: Hier erweitern: Bescheid geben",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2610,
+        -230
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Wenn etwas schiefgeht\nDer Lauf steht dann als fehlgeschlagen unter „Executions“. Die Mail liegt noch im Postfach.",
+        "height": 210,
+        "width": 280,
+        "color": 4
+      },
+      "id": "55d856de-67fa-573c-9141-713bfe6e46c2",
+      "name": "Notiz: Fehler melden",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2610,
+        370
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Schlüssel frisch halten\nEin API-Schlüssel läuft ab, wenn er 30 Tage nicht benutzt wird. Diese kleine Abfrage jeden Morgen verhindert das. Bitte nicht löschen.",
+        "height": 210,
+        "width": 280,
+        "color": 4
+      },
+      "id": "f26c3f87-695e-50b0-b61a-18d7bf033875",
+      "name": "Notiz: Schlüssel frisch halten",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        210,
+        650
+      ]
+    },
+    {
+      "parameters": {
+        "content": "# Rechnung aus dem Postfach als Beleg\nSchickt jemand eine PDF-Rechnung an euer Beleg-Postfach, liegt sie kurz danach als Beleg-Entwurf in easyVerein, mit angehängtem PDF. Stehen Betrag, Datum und Rechnungsnummer eindeutig im PDF, sind sie schon eingetragen. Die Kassenwartin oder der Kassenwart prüft den Entwurf und schließt ihn ab.\n\n**Einrichten**\n1. Lege Zugangsdaten vom Typ „easyVerein API“ an. Den API-Schlüssel erzeugst du in easyVerein unter Einstellungen > API, am besten für eine Admin-Rolle, die nur die nötigen Rechte hat: Rechnungen und Belege anlegen und bearbeiten.\n2. Wähle die Zugangsdaten in jedem easyVerein-Knoten aus. Auch in „PDF anhängen“.\n3. Richte ein neues, leeres Postfach nur für Belege ein, zum Beispiel belege@example.org, und wähle es in „Neue Mail im Beleg-Postfach“ aus (IMAP). Alle ungelesenen Mails darin werden verarbeitet und als gelesen markiert.\n4. Aktiviere den Workflow.\n\n**Testen**: Schicke eine Mail mit einer PDF-Rechnung an das Postfach und klicke auf „Execute workflow“. Den Entwurf kannst du in easyVerein wieder löschen.\n\n**Gut zu wissen**\n- Prüfe jeden Entwurf. Was der Workflow nicht sicher erkennt, lässt er leer und schreibt es in die Notiz des Belegs. Bei Scans ist das immer so.\n- Als Rechnungssteller steht der Absender der Mail im Beleg. Bei weitergeleiteten Mails musst du ihn ändern.\n- Jedes PDF wird ein eigener Entwurf, auch mitgeschickte AGB.\n- Mails ohne PDF, etwa mit Fotos, XML-Rechnungen oder nur einem Link, werden kein Beleg.\n- Das Auslesen passiert in n8n, ohne KI und ohne weiteren Anbieter.",
+        "height": 640,
+        "width": 760,
+        "color": 4
+      },
+      "id": "7e043caf-8949-5b9e-a8c9-4d921ea741cd",
+      "name": "Notiz: Über diese Vorlage",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -90,
+        -890
+      ]
+    }
+  ],
+  "connections": {
+    "Neue Mail im Beleg-Postfach": {
+      "main": [
+        [
+          {
+            "node": "Hat ein PDF?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hat ein PDF?": {
+      "main": [
+        [
+          {
+            "node": "PDF-Anhänge",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Hier erweitern: Mail ohne PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDF-Anhänge": {
+      "main": [
+        [
+          {
+            "node": "Text aus dem PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text aus dem PDF": {
+      "main": [
+        [
+          {
+            "node": "Rechnung auslesen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rechnung auslesen": {
+      "main": [
+        [
+          {
+            "node": "Beleg-Entwurf anlegen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Beleg-Entwurf anlegen": {
+      "main": [
+        [
+          {
+            "node": "PDF wieder dazunehmen",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Entwurf mit Hinweis anlegen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Entwurf mit Hinweis anlegen": {
+      "main": [
+        [
+          {
+            "node": "PDF wieder dazunehmen",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fehler melden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDF wieder dazunehmen": {
+      "main": [
+        [
+          {
+            "node": "PDF anhängen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDF anhängen": {
+      "main": [
+        [
+          {
+            "node": "Hier erweitern: Bescheid geben",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fehler melden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jeden Morgen": {
+      "main": [
+        [
+          {
+            "node": "Schlüssel frisch halten",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Berlin"
+  },
+  "tags": []
+}
